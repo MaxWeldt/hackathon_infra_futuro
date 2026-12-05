@@ -88,6 +88,93 @@ def desplazar(lat: float, lon: float, millas: float, rumbo: str) -> tuple[float,
     return round(lat + dlat, 5), round(lon + dlon, 5)
 
 
+def punto_medio(a: tuple[float, float], b: tuple[float, float]) -> tuple[float, float]:
+    return (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+
+
+DESTINO_MAR_ADENTRO_MN = 5  # destino "a otra caleta": punto ~5 mn al oeste del punto medio
+
+
+# ============================================================ caletas por nombre
+_PREFIJOS_ORIGEN = ("desde", "de", "del")
+_PREFIJOS_DESTINO = ("a", "al", "hacia", "para", "pa", "hasta", "rumbo")
+UMBRAL_DIFUSO = 0.82
+
+
+def _clave_caleta(nombre: str) -> str:
+    return re.sub(r"^caleta\s+", "", _norm(nombre))
+
+
+def _similitud(a: str, b: str) -> float:
+    from difflib import SequenceMatcher
+
+    return SequenceMatcher(None, a, b).ratio()
+
+
+def buscar_caletas(texto: str, caletas: list[dict]) -> list[tuple[int, int, dict]]:
+    """Menciones de caletas en el texto → [(inicio, fin, caleta)] en orden, sin solaparse.
+
+    Match exacto o difuso simple (sin tildes ni mayúsculas, ratio >= 0.82; claves de <= 4 letras solo exactas).
+    """
+    t = _norm(texto)
+    palabras = [(m.start(), m.end(), m.group(0)) for m in re.finditer(r"[a-z0-9]+", t)]
+    encontradas = []
+    for c in caletas:
+        clave = _clave_caleta(c["nombre"])
+        n = len(clave.split())
+        mejor = None
+        for i in range(len(palabras) - n + 1):
+            grupo = palabras[i: i + n]
+            frase = " ".join(p[2] for p in grupo)
+            sim = 1.0 if frase == clave else (0 if len(clave) <= 4 else _similitud(frase, clave))
+            if sim >= UMBRAL_DIFUSO and (mejor is None or sim > mejor[0]):
+                mejor = (sim, grupo[0][0], grupo[-1][1])
+        if mejor:
+            encontradas.append((mejor[1], mejor[2], c))
+    encontradas.sort(key=lambda e: e[0])
+    sin_solape, fin = [], -1
+    for e in encontradas:
+        if e[0] >= fin:
+            sin_solape.append(e)
+            fin = e[1]
+    return sin_solape
+
+
+def origen_y_destino(texto: str, caletas: list[dict]) -> tuple[dict | None, dict | None]:
+    """'salgo de Los Vilos' / 'desde tongoy' → origen; 'a los vilos' / 'hacia Lebu' → destino."""
+    t = _norm(texto)
+    origen = destino = None
+    for ini, _fin, c in buscar_caletas(texto, caletas):
+        previas = re.findall(r"[a-z]+", t[max(0, ini - 25): ini])
+        previa = previas[-1] if previas else ""
+        if previa == "caleta" and len(previas) > 1:
+            previa = previas[-2]
+        if previa in _PREFIJOS_DESTINO and destino is None:
+            destino = c
+        elif previa in _PREFIJOS_ORIGEN and origen is None:
+            origen = c
+        elif origen is None and destino is None:
+            origen = c  # mención sin preposición ("en tongoy"): se asume origen
+    if origen is not None and destino is not None and origen["nombre"] == destino["nombre"]:
+        destino = None
+    return origen, destino
+
+
+def caletas_db() -> list[dict]:
+    """Caletas de la DB como dicts (para el parser). [] si la DB no está disponible."""
+    try:
+        from sqlmodel import Session, select
+
+        from backend import db
+        from backend.models import Caleta
+
+        with Session(db.engine) as s:
+            return [{"id": c.id, "nombre": c.nombre, "lat": c.lat, "lon": c.lon} for c in s.exec(select(Caleta)).all()]
+    except Exception:  # noqa: BLE001
+        log.exception("no pude leer caletas")
+        return []
+
+
 # ============================================================ regex (fallback)
 NUMEROS = {
     "un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
@@ -340,13 +427,21 @@ def parsear_llm(texto: str, caleta: dict) -> dict:
 
 
 # ============================================================ API pública
-def parsear(texto: str, caleta: dict) -> dict:
-    """Contrato 8.2. caleta = {"nombre", "lat", "lon"}. Nunca lanza excepción."""
+def parsear(texto: str, caleta: dict, caletas: list[dict] | None = None) -> dict:
+    """Contrato 8.2. Nunca lanza excepción.
+
+    caleta  = caleta del pescador {"id"?, "nombre", "lat", "lon"} (origen por defecto).
+    caletas = caletas conocidas para detectar origen/destino por nombre (None → se leen de la DB).
+    """
+    origen, destino = origen_y_destino(texto or "", caletas if caletas is not None else caletas_db())
+    base = origen or caleta  # millas y rumbo se miden desde la caleta de origen
+    if destino is not None and destino["nombre"] == base.get("nombre"):
+        destino = None  # "vuelvo a Tumbes" siendo de Tumbes no es un destino
     rx = parsear_regex(texto or "")
     datos, fuente = rx, "regex"
     if llm_configurado() and (texto or "").strip():
         try:
-            datos = parsear_llm(texto, caleta)
+            datos = parsear_llm(texto, base)
             fuente = "llm"
             for k in ("zona_desc", "millas", "rumbo", "tripulantes", "eta_local"):  # el regex rellena huecos
                 if datos.get(k) is None and rx.get(k) is not None:
@@ -358,12 +453,19 @@ def parsear(texto: str, caleta: dict) -> dict:
     es_emergencia = bool(datos.get("es_emergencia")) or rx["es_emergencia"]  # seguridad: basta con uno
     intencion = "emergencia" if es_emergencia else datos["intencion"]
 
-    # Millas y rumbo → lat/lon en código, desde la caleta
+    # Millas y rumbo → lat/lon en código, desde la caleta de origen
     lat, lon = datos.get("zona_lat"), datos.get("zona_lon")
     millas, rumbo = datos.get("millas"), datos.get("rumbo")
-    if millas is not None and caleta.get("lat") is not None:
+    zona_desc = datos.get("zona_desc")
+    if millas is not None and base.get("lat") is not None:
         rumbo = rumbo or "O"
-        lat, lon = desplazar(caleta["lat"], caleta["lon"], millas, rumbo)
+        lat, lon = desplazar(base["lat"], base["lon"], millas, rumbo)
+    elif destino is not None and base.get("lat") is not None:
+        # Destino = otra caleta: zona aproximada mar adentro del punto medio entre ambas
+        medio = punto_medio((base["lat"], base["lon"]), (destino["lat"], destino["lon"]))
+        lat, lon = desplazar(medio[0], medio[1], DESTINO_MAR_ADENTRO_MN, "O")
+    if destino is not None:
+        zona_desc = f"Hacia {destino['nombre']}" + (f" ({zona_desc})" if zona_desc else "")
 
     faltantes: list[str] = []
     if intencion == "zarpe":
@@ -376,7 +478,7 @@ def parsear(texto: str, caleta: dict) -> dict:
 
     return {
         "intencion": intencion,
-        "zona_desc": datos.get("zona_desc"),
+        "zona_desc": zona_desc,
         "zona_lat": lat,
         "zona_lon": lon,
         "tripulantes": datos.get("tripulantes"),
@@ -386,5 +488,8 @@ def parsear(texto: str, caleta: dict) -> dict:
         # informativos (no son parte del contrato 8.2)
         "millas": millas,
         "rumbo": rumbo,
+        "caleta_origen": base.get("nombre"),
+        "caleta_origen_id": base.get("id"),
+        "caleta_destino": destino["nombre"] if destino else None,
         "fuente": fuente,
     }

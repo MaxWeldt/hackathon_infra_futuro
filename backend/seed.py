@@ -1,5 +1,5 @@
 # TEMPORAL — Benja lo reemplaza (mantener la firma seed(reset: bool))
-"""Datos de demo: Caleta Tumbes (Talcahuano), 4 pescadores, 4 embarcaciones, 2 viajes EN_MAR.
+"""Datos de demo: 8 caletas (principal: Tumbes, Talcahuano), 4 pescadores, 4 embarcaciones, 2 viajes EN_MAR.
 
 Uso: python -m backend.seed  (resetea la DB)
 """
@@ -10,7 +10,19 @@ from sqlmodel import Session, select
 from backend import db, reloj
 from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
 
-CALETA = {"nombre": "Caleta Tumbes", "lat": -36.633, "lon": -73.088, "capitania": "Talcahuano"}
+# Caletas reales, coordenadas EN TIERRA (en la caleta). Fuente: OpenStreetMap/Nominatim.
+# La primera es la principal de la demo: ahí quedan inscritos los pescadores.
+CALETAS = [
+    {"nombre": "Caleta Tumbes", "lat": -36.6402, "lon": -73.0941, "capitania": "Talcahuano"},
+    {"nombre": "Caleta San Vicente", "lat": -36.7243, "lon": -73.1218, "capitania": "Talcahuano"},
+    {"nombre": "Caleta Tongoy", "lat": -30.2572, "lon": -71.4929, "capitania": "Coquimbo"},
+    {"nombre": "Caleta Los Vilos", "lat": -31.9092, "lon": -71.5091, "capitania": "Los Vilos"},
+    {"nombre": "Caleta Quintay", "lat": -33.1943, "lon": -71.6966, "capitania": "Valparaíso"},
+    {"nombre": "Caleta San Antonio", "lat": -33.5813, "lon": -71.6151, "capitania": "San Antonio"},
+    {"nombre": "Caleta Lebu", "lat": -37.6102, "lon": -73.6561, "capitania": "Lebu"},
+    {"nombre": "Caleta Portales", "lat": -33.0322, "lon": -71.5915, "capitania": "Valparaíso"},
+]
+CALETA = CALETAS[0]  # compatibilidad
 
 PESCADORES = [
     ("Juan Pérez", "+56900000001", "María Pérez", "esposa"),
@@ -47,9 +59,10 @@ def seed(reset: bool = False) -> bool:
             return False
 
         t = reloj.ahora()
-        caleta = Caleta(**CALETA)
-        s.add(caleta)
+        caletas = [Caleta(**c) for c in CALETAS]
+        s.add_all(caletas)
         s.flush()
+        caleta = caletas[0]  # Tumbes
 
         pescadores = []
         for i, (nombre, tel, contacto, relacion) in enumerate(PESCADORES):

@@ -39,4 +39,5 @@ class Viaje(SQLModel, table=True):
     llamada_id: str | None = None
     deriva_json: str | None = None  # JSON serializado como texto (contrato 8.4)
     estado_desde_ts: datetime | None = None  # cuándo entró al estado actual (scheduler)
+    caleta_id: int | None = Field(default=None, foreign_key="caleta.id")  # caleta de salida (None = la del pescador)
     fantasma: bool = False  # viaje de relleno para el mapa: el scheduler lo ignora (no pide check-in ni escala)

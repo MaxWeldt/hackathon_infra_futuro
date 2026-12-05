@@ -129,11 +129,19 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         _accion(s, v, "bienvenida", notificaciones.enviar_whatsapp, tel, texto)
 
 
+def caleta_de(s: Session, v: Viaje) -> Caleta | None:
+    """Caleta de salida del viaje; si no se registró, la del pescador."""
+    if v.caleta_id:
+        return s.get(Caleta, v.caleta_id)
+    pescador = s.get(Pescador, v.pescador_id)
+    return s.get(Caleta, pescador.caleta_id) if pescador else None
+
+
 def _variables_llamada(s: Session, v: Viaje) -> dict:
     """Variables del agente de voz (context.md 8.6)."""
     pescador = s.get(Pescador, v.pescador_id)
     emb = s.get(Embarcacion, v.embarcacion_id)
-    caleta = s.get(Caleta, pescador.caleta_id) if pescador else None
+    caleta = caleta_de(s, v)
     return {
         "viaje_id": v.id,
         "producto": config.NOMBRE_PRODUCTO,
@@ -155,6 +163,7 @@ def crear_viaje(
     intervalo_checkin_min: int | None = None,
     semaforo: str | None = None,
     semaforo_razon: str | None = None,
+    caleta_id: int | None = None,
     s: Session | None = None,
 ) -> Viaje:
     """Zarpe: crea el viaje (PLANIFICADO) y lo pasa a EN_MAR (context.md 6.1)."""
@@ -175,6 +184,7 @@ def crear_viaje(
             ultimo_contacto_ts=ahora,
             semaforo=semaforo,
             semaforo_razon=semaforo_razon,
+            caleta_id=caleta_id,
         )
         s.add(v)
         s.commit()

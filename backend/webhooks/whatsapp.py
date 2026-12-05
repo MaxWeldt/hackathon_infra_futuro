@@ -135,9 +135,9 @@ def _embarcacion_de(s: Session, p: Pescador) -> Embarcacion:
     return e
 
 
-def _caleta_dict(s: Session, p: Pescador) -> dict:
-    c = s.get(Caleta, p.caleta_id)
-    return {"nombre": c.nombre, "lat": c.lat, "lon": c.lon} if c else {}
+def _caleta_dict(s: Session, caleta_id: int | None) -> dict:
+    c = s.get(Caleta, caleta_id) if caleta_id else None
+    return {"id": c.id, "nombre": c.nombre, "lat": c.lat, "lon": c.lon} if c else {}
 
 
 def _texto_de(body: str, num_media: int, media_url: str | None, content_type: str | None) -> str | None:
@@ -179,7 +179,7 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
             _enviar(tel, TXT_NO_REGISTRADO.format(producto=config.NOMBRE_PRODUCTO))
             return
         activo = _viaje_activo(s, p.id)
-        caleta = _caleta_dict(s, p)
+        caleta = _caleta_dict(s, p.caleta_id)  # caleta del pescador (origen por defecto)
         pescador_id, activo_id = p.id, (activo.id if activo else None)
 
     texto = _texto_de(body, num_media, media_url, content_type)
@@ -196,7 +196,10 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
             _enviar(tel, TXT_AYUDA)
         return
 
-    parseo = parser_llm.parsear(texto, caleta)
+    borrador = _borrador(tel)
+    # Si hay un zarpe a medio completar, las respuestas se miden desde la caleta de origen ya detectada
+    base = borrador["_caleta"] if borrador and borrador.get("_caleta") else caleta
+    parseo = parser_llm.parsear(texto, base)
     print(f"[WA] parseo ({parseo['fuente']}): {parseo}")
     intencion = parseo["intencion"]
 
@@ -224,15 +227,16 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
         return
 
     # 4) Zarpe (o respuesta a un dato faltante de un borrador)
-    borrador = _borrador(tel)
     if intencion == "zarpe" or borrador:
         if borrador:
-            for k, v in parseo.items():
-                if v not in (None, [], "") and k not in ("intencion", "faltantes", "fuente"):
-                    borrador[k] = v
+            for k, val in parseo.items():
+                if val not in (None, [], "") and k not in ("intencion", "faltantes", "fuente"):
+                    borrador[k] = val
             parseo = {**borrador, "faltantes": _faltantes(borrador)}
         if parseo["faltantes"]:
-            BORRADORES[tel] = {**parseo, "_t": time.time()}
+            with Session(db.engine) as s:
+                origen = _caleta_dict(s, parseo.get("caleta_origen_id")) or caleta
+            BORRADORES[tel] = {**parseo, "_t": time.time(), "_caleta": origen}
             _enviar(tel, mensajes.pedir_dato_faltante(parseo["faltantes"][0]))
             return
         BORRADORES.pop(tel, None)
@@ -260,6 +264,9 @@ def _crear_viaje(tel: str, pescador_id: int, caleta: dict, parseo: dict, emergen
         emb_id = _embarcacion_de(s, p).id
     ahora = reloj.ahora()
     eta = parser_llm.eta_a_datetime(parseo["eta_local"]) if parseo.get("eta_local") else ahora + timedelta(hours=8)
+    if parseo.get("caleta_origen_id"):
+        with Session(db.engine) as s:
+            caleta = _caleta_dict(s, parseo["caleta_origen_id"]) or caleta
     lat = parseo.get("zona_lat") if parseo.get("zona_lat") is not None else caleta.get("lat")
     lon = parseo.get("zona_lon") if parseo.get("zona_lon") is not None else caleta.get("lon")
     zona = parseo.get("zona_desc") or ("(emergencia sin zona declarada)" if emergencia else "sin zona declarada")
@@ -273,6 +280,7 @@ def _crear_viaje(tel: str, pescador_id: int, caleta: dict, parseo: dict, emergen
         eta_ts=eta,
         semaforo=(semaforo or {}).get("semaforo"),
         semaforo_razon=(semaforo or {}).get("razon"),
+        caleta_id=caleta.get("id"),
     )
 
 
@@ -296,7 +304,7 @@ def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
         p = s.get(Pescador, pescador_id)
         nombre = p.nombre if p else tel
     plan = (
-        f"{config.NOMBRE_PRODUCTO}: {nombre} zarpó desde {caleta.get('nombre', 'la caleta')} con "
+        f"{config.NOMBRE_PRODUCTO}: {nombre} zarpó desde {parseo.get('caleta_origen') or caleta.get('nombre', 'la caleta')} con "
         f"{v.tripulantes} a bordo hacia {v.zona_desc}. Regreso estimado: {parseo['eta_local']}. "
         f"Le avisaremos si no responde."
     )

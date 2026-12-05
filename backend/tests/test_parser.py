@@ -9,12 +9,13 @@ from sqlmodel import Session, select
 from backend import config, db, reloj
 from backend.main import app
 from backend.models import Estado, Viaje
-from backend.seed import seed
+from backend.seed import CALETAS as CALETAS_SEED, seed
 from backend.servicios import notificaciones, parser_llm, stt_tts
 from backend.servicios.parser_llm import desplazar, parsear
 from backend.webhooks import whatsapp
 
-CALETA = {"nombre": "Caleta Tumbes", "lat": -36.633, "lon": -73.088}
+CALETAS = [{"id": i + 1, **c} for i, c in enumerate(CALETAS_SEED)]  # mismos ids que el seed
+CALETA = CALETAS[0]  # Tumbes: caleta del pescador
 MANANA_8AM = datetime(2026, 12, 5, 8, 0, tzinfo=parser_llm.zona_horaria())
 
 
@@ -22,6 +23,7 @@ MANANA_8AM = datetime(2026, 12, 5, 8, 0, tzinfo=parser_llm.zona_horaria())
 def sin_llm_y_reloj_fijo(monkeypatch):
     monkeypatch.setattr(config, "VELUM_API_KEY", "")
     monkeypatch.setattr(reloj, "ahora", lambda: MANANA_8AM)
+    monkeypatch.setattr(parser_llm, "caletas_db", lambda: CALETAS)
 
 
 # ------------------------------------------------------------------ 8+ frases chilenas
@@ -91,7 +93,7 @@ def test_millas_a_latlon():
 
 def test_zona_calculada_queda_en_el_mar():
     r = parsear(FRASES[0][0], CALETA)
-    assert r["zona_lat"] == pytest.approx(-36.633) and r["zona_lon"] == pytest.approx(-73.337, abs=1e-3)
+    assert r["zona_lat"] == pytest.approx(-36.6402) and r["zona_lon"] < -73.3  # 12 mn al oeste de Tumbes
 
 
 # ------------------------------------------------------------------ LLM: si falla, regex
@@ -196,3 +198,59 @@ def test_webhook_audio_se_transcribe(wa, monkeypatch):
     _post(client, "", "SM9", NumMedia="1", MediaUrl0="https://api.twilio.com/x", MediaContentType0="audio/ogg")
     vs = _viajes_de("+56911111111")
     assert len(vs) == 1 and vs[0].zona_desc.startswith("8 millas al noroeste")
+
+
+# ------------------------------------------------------------------ caletas por nombre
+def _caleta(nombre):
+    return next(c for c in CALETAS if c["nombre"] == nombre)
+
+
+def test_desde_tongoy_a_los_vilos():
+    r = parsear("Voy saliendo desde tongoy a los vilos", CALETA)
+    tongoy, vilos = _caleta("Caleta Tongoy"), _caleta("Caleta Los Vilos")
+    assert r["intencion"] == "zarpe"
+    assert r["caleta_origen"] == "Caleta Tongoy" and r["caleta_origen_id"] == tongoy["id"]
+    assert r["caleta_destino"] == "Caleta Los Vilos"
+    assert r["zona_desc"].startswith("Hacia Caleta Los Vilos")
+    # ~5 mn al oeste del punto medio entre ambas caletas
+    medio_lat, medio_lon = (tongoy["lat"] + vilos["lat"]) / 2, (tongoy["lon"] + vilos["lon"]) / 2
+    assert r["zona_lat"] == pytest.approx(medio_lat, abs=1e-4)
+    assert r["zona_lon"] == pytest.approx(medio_lon - 5 * 1.852 / (111.32 * 0.856), abs=2e-3)
+    assert r["zona_lon"] < min(tongoy["lon"], vilos["lon"])  # mar adentro
+    assert r["faltantes"] == [parser_llm.FALTA_ETA, parser_llm.FALTA_TRIPULANTES]
+
+
+def test_salgo_de_quintay_10_millas_al_norte():
+    r = parsear("salgo de quintay 10 millas al norte, vamos 3, vuelvo a las 5", CALETA)
+    quintay = _caleta("Caleta Quintay")
+    assert r["intencion"] == "zarpe" and r["caleta_origen"] == "Caleta Quintay" and r["caleta_destino"] is None
+    assert r["tripulantes"] == 3 and r["eta_local"] == "17:00" and r["faltantes"] == []
+    assert r["zona_lat"] == pytest.approx(quintay["lat"] + 10 * 1.852 / 111.32, abs=1e-4)  # desde Quintay, no Tumbes
+    assert r["zona_lon"] == pytest.approx(quintay["lon"], abs=1e-4)
+
+
+@pytest.mark.parametrize("texto,esperada", [
+    ("zarpo desde Tongoi, 5 millas", "Caleta Tongoy"),  # difuso
+    ("salgo de lo vilos, 5 millas", "Caleta Los Vilos"),
+    ("salgo de Los Vílos, 5 millas", "Caleta Los Vilos"),  # tildes y mayúsculas
+    ("salimos de la caleta san antonio 4 millas al sur", "Caleta San Antonio"),
+    ("salgo 5 millas al oeste", "Caleta Tumbes"),  # sin caleta: la del pescador
+])
+def test_origen_por_nombre(texto, esperada):
+    assert parsear(texto, CALETA)["caleta_origen"] == esperada
+
+
+def test_destino_igual_al_origen_no_cuenta():
+    r = parsear("salgo 8 millas, vuelvo a tumbes a las 6", CALETA)
+    assert r["caleta_destino"] is None and r["zona_desc"].startswith("8 millas")
+
+
+def test_webhook_zarpe_desde_otra_caleta_con_borrador(wa, monkeypatch):
+    monkeypatch.setattr(parser_llm, "caletas_db", lambda: CALETAS)
+    client, enviados = wa
+    _post(client, "Voy saliendo desde tongoy a los vilos", "SMt1")
+    assert _viajes_de("+56911111111") == [] and parser_llm.FALTA_ETA in enviados[-1][1]
+    _post(client, "vamos 3, a las 6 de la tarde", "SMt2")
+    v = _viajes_de("+56911111111")[0]
+    assert v.caleta_id == _caleta("Caleta Tongoy")["id"] and v.tripulantes == 3
+    assert v.zona_desc.startswith("Hacia Caleta Los Vilos") and -32 < v.zona_lat < -30
