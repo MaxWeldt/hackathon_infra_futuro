@@ -18,7 +18,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Pescador, Viaje
-from backend.servicios import mensajes, notificaciones, viajes
+from backend.servicios import mensajes, viajes
 
 log = logging.getLogger(__name__)
 
@@ -62,7 +62,7 @@ def _tick_en_mar(s: Session, v: Viaje, ahora: datetime) -> None:
             s.commit()
             pescador = s.get(Pescador, v.pescador_id)
             if pescador:
-                viajes._accion(s, v, "pedir_checkin", notificaciones.enviar_whatsapp, pescador.telefono_e164, texto)
+                viajes._whatsapp(s, v, pescador.telefono_e164, texto, "pedir_checkin")
                 s.commit()
 
 

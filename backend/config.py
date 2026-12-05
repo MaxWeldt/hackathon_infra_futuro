@@ -69,6 +69,19 @@ def normalizar_telefono(tel: str | None) -> str:
 TELEFONOS_PERMITIDOS: list[str] = [
     n for n in (normalizar_telefono(x) for x in os.getenv("TELEFONOS_PERMITIDOS", "").split(",")) if n
 ]
+
+# ---- Cuota de WhatsApp (sandbox "Try out WhatsApp" de Twilio: un solo celular conectado) ----
+# WHATSAPP_REAL=false → los WhatsApp solo se imprimen (desarrollo, no gasta cuota).
+# WHATSAPP_REAL=true  → se envían SOLO a WHATSAPP_DESTINO_DEMO; a otros números se omiten (evento "whatsapp_omitido").
+# Los contactos que no son el destino demo reciben LLAMADA en vez de WhatsApp (ver servicios/envios.py).
+WHATSAPP_REAL = os.getenv("WHATSAPP_REAL", "false").lower() == "true"
+WHATSAPP_DESTINO_DEMO = normalizar_telefono(os.getenv("WHATSAPP_DESTINO_DEMO", ""))
+WHATSAPP_CUOTA_DIARIA = int(os.getenv("WHATSAPP_CUOTA_DIARIA", "0") or 0)  # 0 = desconocida (no calcula "quedan")
+NOTA_DE_VOZ = os.getenv("NOTA_DE_VOZ", "false").lower() == "true"  # false: al pescador solo texto (1 mensaje, no 2)
+ENVIOS_LOG = Path(os.getenv("ENVIOS_LOG", str(Path(__file__).resolve().parent.parent / "logs" / "envios.log")))
+
+if WHATSAPP_DESTINO_DEMO and WHATSAPP_DESTINO_DEMO not in TELEFONOS_PERMITIDOS:
+    TELEFONOS_PERMITIDOS.append(WHATSAPP_DESTINO_DEMO)  # el destino demo está permitido por definición
 NUMEROS_PERMITIDOS: set[str] = set(TELEFONOS_PERMITIDOS)  # alias (set) para chequear con `in`
 
 # Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).

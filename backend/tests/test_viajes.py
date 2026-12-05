@@ -9,7 +9,7 @@ from backend import config, db, reloj
 from backend.main import app
 from backend.models import Estado, Evento, Viaje
 from backend.seed import seed
-from backend.servicios import deriva, notificaciones, scheduler, viajes
+from backend.servicios import deriva, envios, notificaciones, scheduler, viajes
 
 T0 = datetime(2026, 12, 5, 8, 0, tzinfo=timezone(timedelta(hours=-3)))
 
@@ -43,8 +43,12 @@ def llamadas(monkeypatch):
         return f"call-{len(reg['llamar'])}"
 
     monkeypatch.setattr(notificaciones, "llamar", llamar)
+    # WhatsApp "real" con el pescador de los tests (+56900000001) como celular del sandbox
+    monkeypatch.setattr(config, "WHATSAPP_REAL", True)
+    monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56900000001")
     monkeypatch.setattr(
-        notificaciones, "avisar_contactos", lambda vid, texto, llamar_tambien=False: reg["avisar"].append((vid, llamar_tambien))
+        envios, "avisar_contactos",
+        lambda vid, texto, llamar_tambien=False, **k: reg["avisar"].append((vid, llamar_tambien)),
     )
     original = deriva.simular
 

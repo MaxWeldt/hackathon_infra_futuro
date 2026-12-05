@@ -7,7 +7,7 @@ from sqlmodel import Session
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Viaje
 from backend.seed import seed
-from backend.servicios import viajes
+from backend.servicios import cuota, viajes
 
 router = APIRouter(prefix="/api/demo")
 
@@ -53,3 +53,9 @@ def escalar(viaje_id: int):
             raise HTTPException(409, f"El viaje está {viajes._estado(v).value}, debe estar ALERTA_CALETA")
         viajes.transicionar(v, Estado.ALERTA_SAR, "escalado manual", s)
         return {"ok": True, "viaje_id": viaje_id, "estado": Estado.ALERTA_SAR.value}
+
+
+@router.get("/cuota")
+def cuota_envios():
+    """Cuántos WhatsApp/llamadas se han enviado hoy (hora de Chile) y cuánta cuota queda."""
+    return cuota.resumen()

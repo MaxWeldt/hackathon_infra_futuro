@@ -8,7 +8,7 @@ from backend import config, db, reloj
 from backend.main import app
 from backend.models import Estado
 from backend.seed import seed
-from backend.servicios import notificaciones, viajes
+from backend.servicios import envios, notificaciones, viajes
 
 T0 = datetime(2026, 12, 5, 8, 0, tzinfo=reloj.zona_horaria())  # sábado 05/12 08:00 Chile
 
@@ -19,8 +19,11 @@ def ctx(monkeypatch):
     monkeypatch.setattr(reloj, "ahora", lambda: reloj_t["t"])
     reg = {"whatsapp": [], "avisar": []}
     monkeypatch.setattr(notificaciones, "enviar_whatsapp", lambda to, texto, audio_url=None: reg["whatsapp"].append((to, texto)))
-    monkeypatch.setattr(notificaciones, "avisar_contactos", lambda vid, texto, llamar_tambien=False: reg["avisar"].append((vid, texto)))
-    monkeypatch.setattr(notificaciones, "llamar", lambda *a: "call-x")
+    monkeypatch.setattr(envios, "avisar_contactos", lambda vid, texto, llamar_tambien=False, **k: reg["avisar"].append((vid, texto)))
+    reg["llamar"] = []
+    monkeypatch.setattr(notificaciones, "llamar", lambda to, modo, variables: reg["llamar"].append((to, modo, variables)) or "call-x")
+    monkeypatch.setattr(config, "WHATSAPP_REAL", True)
+    monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56900000001")  # el pescador
     db.usar_engine("sqlite://")
     seed(reset=True)
     # Juan Pérez (Tumbes), embarcación "Don Lucho"; sale a las 08:00, vuelve a las 18:00
@@ -71,6 +74,7 @@ def test_sar_404():
 def test_alerta_sar_avisa_al_sindicato(ctx, monkeypatch):
     vid, reg, reloj_t = ctx
     monkeypatch.setattr(config, "TELEFONO_SINDICATO", "+56977777777")
+    monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56977777777")  # el sindicato es el celular del sandbox
     monkeypatch.setattr(config, "PUBLIC_BASE_URL", "https://demo.ngrok.app")
     reloj_t["t"] = T0 + timedelta(hours=5)
     assert TestClient(app).post(f"/api/demo/escalar/{vid}").status_code == 200

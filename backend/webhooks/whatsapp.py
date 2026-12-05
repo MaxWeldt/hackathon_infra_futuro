@@ -23,7 +23,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import ESTADOS_ACTIVOS, Caleta, Embarcacion, Estado, Pescador, Viaje
-from backend.servicios import mensajes, notificaciones, parser_llm, riesgo, stt_tts, viajes
+from backend.servicios import envios, mensajes, parser_llm, riesgo, stt_tts, viajes
 
 router = APIRouter(prefix="/webhooks")
 log = logging.getLogger(__name__)
@@ -94,11 +94,17 @@ async def whatsapp(
 
 
 # ------------------------------------------------------------------ procesamiento
-def _enviar(tel: str, texto: str, audio_url: str | None = None) -> None:
+def _enviar(tel: str, texto: str, audio_url: str | None = None, viaje_id: int | None = None) -> None:
+    """Respuesta al pescador vía envios (cuota). Si se omite y hay viaje, queda el evento 'whatsapp_omitido'."""
     try:
-        notificaciones.enviar_whatsapp(tel, texto, audio_url)
+        estado = envios.whatsapp(tel, texto, audio_url)
     except Exception:  # noqa: BLE001
         log.exception("enviar_whatsapp falló")
+        return
+    if estado == envios.OMITIDO and viaje_id:
+        with viajes.LOCK, viajes.sesion() as s:
+            viajes._evento(s, viaje_id, "whatsapp_omitido", to=tel, accion="respuesta", texto=texto)
+            s.commit()
 
 
 def _pescador_por_telefono(s: Session, tel: str) -> Pescador | None:
@@ -191,7 +197,7 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
     if not texto and lat is not None and lon is not None:
         if activo_id:
             viajes.registrar_checkin(activo_id, lat=lat, lon=lon, texto="(ubicación)")
-            _enviar(tel, TXT_ANOTADO)
+            _enviar(tel, TXT_ANOTADO, viaje_id=activo_id)
         else:
             _enviar(tel, TXT_AYUDA)
         return
@@ -223,7 +229,7 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
     # 3) Viaje abierto: cualquier otro mensaje es check-in
     if activo_id:
         viajes.registrar_checkin(activo_id, lat=lat, lon=lon, texto=texto)
-        _enviar(tel, TXT_YA_EN_MAR if intencion == "zarpe" else TXT_ANOTADO)
+        _enviar(tel, TXT_YA_EN_MAR if intencion == "zarpe" else TXT_ANOTADO, viaje_id=activo_id)
         return
 
     # 4) Zarpe (o respuesta a un dato faltante de un borrador)
@@ -294,12 +300,13 @@ def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
         r = {"semaforo": None, "razon": "Sin pronóstico disponible"}
     v = _crear_viaje(tel, pescador_id, caleta, parseo, semaforo=r)
     texto = mensajes.zarpe_confirmado(v, r)
-    try:
-        audio_url = stt_tts.sintetizar(texto)
-    except Exception:  # noqa: BLE001
-        log.exception("sintetizar falló")
-        audio_url = None
-    _enviar(tel, texto, audio_url)
+    audio_url = None
+    if config.NOTA_DE_VOZ:  # mientras no esté integrada: solo texto (1 mensaje en vez de 2)
+        try:
+            audio_url = stt_tts.sintetizar(texto)
+        except Exception:  # noqa: BLE001
+            log.exception("sintetizar falló")
+    _enviar(tel, texto, audio_url, viaje_id=v.id)
     with Session(db.engine) as s:
         p = s.get(Pescador, pescador_id)
         nombre = p.nombre if p else tel
@@ -308,8 +315,8 @@ def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
         f"{v.tripulantes} a bordo hacia {v.zona_desc}. Regreso estimado: {parseo['eta_local']}. "
         f"Le avisaremos si no responde."
     )
-    try:
-        notificaciones.avisar_contactos(v.id, plan)
+    try:  # aviso informativo: solo WhatsApp (al destino demo); no amerita llamar a la familia
+        envios.avisar_contactos(v.id, plan, solo_whatsapp=True)
     except Exception:  # noqa: BLE001
         log.exception("avisar_contactos falló")
     print(f"[WA] zarpe registrado: viaje {v.id} semáforo={r.get('semaforo')}")

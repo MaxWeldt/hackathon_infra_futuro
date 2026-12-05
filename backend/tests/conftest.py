@@ -33,6 +33,19 @@ def deriva_falsa(lat, lon, t0, horas=[1, 3, 6], objeto="bote_volcado", n=2000, *
 
 
 @pytest.fixture(autouse=True)
+def _config_segura(tmp_path, monkeypatch):
+    """Aunque el .env del PC tenga credenciales reales, los tests nunca envían ni consultan nada real
+    (cada test puede activar lo que necesite con monkeypatch)."""
+    monkeypatch.setattr(config, "ENVIOS_LOG", tmp_path / "envios.log")  # nunca escribir en logs/ del repo
+    monkeypatch.setattr(config, "WHATSAPP_REAL", False)
+    monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "")
+    monkeypatch.setattr(config, "NOTA_DE_VOZ", False)
+    monkeypatch.setattr(config, "VELUM_API_KEY", "")
+    monkeypatch.setattr(config, "TELEFONO_SINDICATO", "")
+    monkeypatch.setattr(config, "SCHEDULER_ACTIVO", False)
+
+
+@pytest.fixture(autouse=True)
 def _servicios_externos_falsos(request, monkeypatch):
     """Los tests del núcleo no dependen de Open-Meteo ni de la red (rápidos y deterministas)."""
     if request.module.__name__.rsplit(".", 1)[-1] in _REALES:

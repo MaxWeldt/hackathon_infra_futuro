@@ -17,7 +17,7 @@ from sqlmodel import Session
 
 from backend import config, db, reloj
 from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
-from backend.servicios import deriva, mensajes, notificaciones
+from backend.servicios import deriva, envios, mensajes
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +66,14 @@ def _accion(s: Session, v: Viaje, nombre: str, fn, *args, **kwargs):
         return None
 
 
+def _whatsapp(s: Session, v: Viaje, tel: str, texto: str, accion: str) -> str | None:
+    """WhatsApp vía envios (cuota). Si se omite (no es el destino demo), queda el evento 'whatsapp_omitido'."""
+    estado = _accion(s, v, accion, envios.whatsapp, tel, texto)
+    if estado == envios.OMITIDO:
+        _evento(s, v.id, "whatsapp_omitido", to=tel, accion=accion, texto=texto)
+    return estado
+
+
 # ---------------------------------------------------------------- transición
 def transicionar(
     viaje: Viaje, nuevo_estado: Estado, motivo: str, s: Session | None = None, **detalle
@@ -96,11 +104,11 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
 
     if estado == Estado.ATRASADO and tel:
         texto = mensajes.recordatorio(v)
-        _accion(s, v, "recordatorio", notificaciones.enviar_whatsapp, tel, texto)
+        _whatsapp(s, v, tel, texto, "recordatorio")
         _evento(s, v.id, "recordatorio", texto=texto)
 
     elif estado == Estado.LLAMANDO and tel:
-        llamada_id = _accion(s, v, "llamar", notificaciones.llamar, tel, "pescador", _variables_llamada(s, v))
+        llamada_id = _accion(s, v, "llamar", envios.llamar, tel, "pescador", _variables_llamada(s, v))
         v.llamada_id = llamada_id
         s.add(v)
         _evento(s, v.id, "llamada", modo="pescador", llamada_id=llamada_id)
@@ -115,30 +123,36 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
             s.add(v)
             _evento(s, v.id, "deriva", lat=lat, lon=lon, t0=t0)
         texto = mensajes.alerta_familia(v)
-        _accion(s, v, "avisar_contactos", notificaciones.avisar_contactos, v.id, texto, llamar_tambien=True)
-        _evento(s, v.id, "alerta_contactos", texto=texto)
+        res = _accion(s, v, "avisar_contactos", envios.avisar_contactos, v.id, texto, llamar_tambien=True)
+        _evento(s, v.id, "alerta_contactos", texto=texto, resultados=res)
 
     elif estado == Estado.ALERTA_SAR:
         sar_url = sar_url_de(v.id)  # vista del dashboard (Rafa); los datos: GET /api/viajes/{id}/sar
         texto = mensajes.alerta_sindicato(v, sar_url)
-        if config.TELEFONO_SINDICATO:
-            _accion(s, v, "alerta_sindicato", notificaciones.enviar_whatsapp, config.TELEFONO_SINDICATO, texto)
-            destino = config.TELEFONO_SINDICATO
+        sindicato = config.normalizar_telefono(config.TELEFONO_SINDICATO)
+        if sindicato and envios.es_destino_demo(sindicato):  # celular del sandbox: WhatsApp con el link
+            _whatsapp(s, v, sindicato, texto, "alerta_sindicato")
+            destino, via = sindicato, "whatsapp"
+        elif sindicato:  # cualquier otro número: por llamada (no gasta cuota de WhatsApp)
+            variables = {**variables_llamada_familia(v.id, texto), "sar_url": sar_url, "contacto": "Sindicato",
+                         "relacion": "sindicato"}
+            _accion(s, v, "alerta_sindicato", envios.llamar, sindicato, "familia", variables)
+            destino, via = sindicato, "llamada"
         else:  # sin sindicato configurado: a los contactos de emergencia, para que el aviso no se pierda
-            _accion(s, v, "alerta_sindicato", notificaciones.avisar_contactos, v.id, texto)
-            destino = "contactos (TELEFONO_SINDICATO no configurado)"
-        _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto, destino=destino)
+            _accion(s, v, "alerta_sindicato", envios.avisar_contactos, v.id, texto)
+            destino, via = "contactos (TELEFONO_SINDICATO no configurado)", "contactos"
+        _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto, destino=destino, via=via)
 
     elif estado == Estado.REGRESADO and tel:
         texto = mensajes.bienvenida_regreso(v)
-        _accion(s, v, "bienvenida", notificaciones.enviar_whatsapp, tel, texto)
+        _whatsapp(s, v, tel, texto, "bienvenida")
 
 
 def obtener_contactos(viaje_id: int) -> list[dict]:
     """Contactos de emergencia del pescador del viaje: [{"nombre", "telefono" (E.164), "relacion"}].
 
     Incluye al sindicato (relacion="sindicato") si TELEFONO_SINDICATO está configurado.
-    Sin duplicados por teléfono. NO filtra por la lista blanca: eso lo hace notificaciones al enviar.
+    Sin duplicados por teléfono. NO filtra por la lista blanca: eso lo hacen envios/notificaciones al enviar.
     """
     with sesion() as s:
         v = s.get(Viaje, viaje_id)
@@ -166,6 +180,15 @@ def caleta_de(s: Session, v: Viaje) -> Caleta | None:
         return s.get(Caleta, v.caleta_id)
     pescador = s.get(Pescador, v.pescador_id)
     return s.get(Caleta, pescador.caleta_id) if pescador else None
+
+
+def variables_llamada_familia(viaje_id: int, mensaje: str = "") -> dict:
+    """Variables del agente "familia" (PLAN.md: "No hemos podido contactar a {nombre} de la embarcación
+    {embarcacion} desde las {hora}")."""
+    with sesion() as s:
+        v = _get(s, viaje_id)
+        ultimo = v.ultimo_contacto_ts or v.salida_ts
+        return {**_variables_llamada(s, v), "hora": reloj.a_local(ultimo).strftime("%H:%M"), "mensaje": mensaje}
 
 
 def _variables_llamada(s: Session, v: Viaje) -> dict:
@@ -273,7 +296,7 @@ def marcar_emergencia(
         pescador = s.get(Pescador, v.pescador_id)
         if pescador:
             texto = mensajes.emergencia_instrucciones()
-            _accion(s, v, "emergencia_instrucciones", notificaciones.enviar_whatsapp, pescador.telefono_e164, texto)
+            _whatsapp(s, v, pescador.telefono_e164, texto, "emergencia_instrucciones")
             _evento(s, v.id, "instrucciones_emergencia", texto=texto)
             s.commit()
         if _estado(v) not in ESTADOS_ALERTA:  # si ya está en alerta, no se repiten contactos ni deriva

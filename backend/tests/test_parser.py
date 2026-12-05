@@ -10,7 +10,7 @@ from backend import config, db, reloj
 from backend.main import app
 from backend.models import Estado, Viaje
 from backend.seed import CALETAS as CALETAS_SEED, seed
-from backend.servicios import notificaciones, parser_llm, stt_tts
+from backend.servicios import envios, notificaciones, parser_llm, stt_tts
 from backend.servicios.parser_llm import desplazar, parsear
 from backend.webhooks import whatsapp
 
@@ -135,7 +135,9 @@ def wa(monkeypatch):
     seed(reset=True)
     enviados = []
     monkeypatch.setattr(notificaciones, "enviar_whatsapp", lambda to, texto, audio_url=None: enviados.append((to, texto)))
-    monkeypatch.setattr(notificaciones, "avisar_contactos", lambda *a, **k: None)
+    monkeypatch.setattr(envios, "avisar_contactos", lambda *a, **k: [])
+    monkeypatch.setattr(config, "WHATSAPP_REAL", True)
+    monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56911111111")  # el "pescador" de estos tests
     whatsapp.BORRADORES.clear()
     return TestClient(app), enviados
 
