@@ -1,0 +1,69 @@
+// Contrato 8.5 (y modelo 8.1). Los campos extra (embarcacion, pescador, deriva...) vienen de backend/routers/api.py.
+import * as mock from './mock'
+
+export type Estado = 'PLANIFICADO' | 'EN_MAR' | 'ATRASADO' | 'LLAMANDO' | 'ALERTA_CALETA' | 'ALERTA_SAR' | 'REGRESADO'
+export const ESTADOS: Estado[] = ['PLANIFICADO', 'EN_MAR', 'ATRASADO', 'LLAMANDO', 'ALERTA_CALETA', 'ALERTA_SAR', 'REGRESADO']
+
+export type LatLon = [number, number]
+export interface Deriva {
+  t0: string
+  resultados: { horas: number; centro: LatLon; poligono_50: LatLon[]; poligono_90: LatLon[] }[]
+}
+
+export interface Embarcacion { id: number; nombre: string; matricula: string; eslora_m: number; color: string; armador_id: number }
+export interface Pescador { id: number; nombre: string; telefono_e164: string; caleta_id: number; contactos_emergencia: { nombre: string; telefono: string; relacion: string }[] }
+export interface Evento { id: number; viaje_id: number; ts: string; tipo: string; detalle_json: Record<string, unknown> }
+
+export interface Viaje {
+  id: number
+  embarcacion_id: number
+  pescador_id: number
+  tripulantes: number
+  zona_desc: string
+  zona_lat: number
+  zona_lon: number
+  salida_ts: string
+  eta_ts: string
+  intervalo_checkin_min: number
+  estado: Estado
+  ultima_lat: number | null
+  ultima_lon: number | null
+  ultima_pos_ts: string | null
+  ultimo_contacto_ts: string | null
+  semaforo: 'verde' | 'amarillo' | 'rojo' | null
+  semaforo_razon: string | null
+  // extras del backend
+  checkin_pedido_ts: string | null
+  llamada_id: string | null
+  estado_desde_ts: string | null
+  fantasma: boolean
+  deriva: Deriva | null
+  embarcacion: Embarcacion | null
+  pescador: Pescador | null
+}
+export interface ViajeDetalle extends Viaje {
+  eventos: Evento[]
+  riesgo: { semaforo: string | null; razon: string | null }
+}
+export interface Reloj { ahora: string; demo_speed: number }
+
+const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+
+async function req<T>(method: 'GET' | 'POST', path: string): Promise<T> {
+  const r = await fetch(BASE + path, { method })
+  if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
+  return r.json()
+}
+
+export const getViajes = () => (USE_MOCK ? mock.getViajes() : req<Viaje[]>('GET', '/api/viajes'))
+export const getViaje = (id: number) => (USE_MOCK ? mock.getViaje(id) : req<ViajeDetalle>('GET', `/api/viajes/${id}`))
+export const getReloj = () => (USE_MOCK ? mock.getReloj() : req<Reloj>('GET', '/api/reloj'))
+export const postReset = () => (USE_MOCK ? mock.reset() : req('POST', '/api/demo/reset'))
+export const postSimularSilencio = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ATRASADO') : req('POST', `/api/demo/simular_silencio/${id}`))
+export const postEscalar = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ALERTA_SAR') : req('POST', `/api/demo/escalar/${id}`))
+
+// SQLite devuelve datetimes sin zona: son UTC.
+export const parseTs = (s: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z')
+export const hora = (s: string | null | undefined, seg = false) =>
+  s ? parseTs(s).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', second: seg ? '2-digit' : undefined }) : '—'

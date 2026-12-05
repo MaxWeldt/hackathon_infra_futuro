@@ -1,0 +1,161 @@
+import { useCallback, useEffect, useState } from 'react'
+import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet'
+import 'leaflet/dist/leaflet.css'
+import * as api from './api'
+import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
+import ZonaBusqueda from './ZonaBusqueda'
+
+const ESTILO: Record<Estado, { color: string; clase?: string }> = {
+  PLANIFICADO: { color: '#4aa3ff' },
+  EN_MAR: { color: '#2ecc71' },
+  ATRASADO: { color: '#f1c40f', clase: 'pulso' },
+  LLAMANDO: { color: '#f1c40f', clase: 'pulso' },
+  ALERTA_CALETA: { color: '#ff3b3b', clase: 'parpadeo' },
+  ALERTA_SAR: { color: '#ff3b3b', clase: 'parpadeo' },
+  REGRESADO: { color: '#8a8f98' },
+}
+const SEMAFORO = { verde: '#2ecc71', amarillo: '#f1c40f', rojo: '#ff3b3b' }
+
+function resumen(e: Evento) {
+  const d = e.detalle_json as Record<string, string>
+  if (e.tipo === 'cambio_estado') return `${d.de} → ${d.a}${d.motivo ? ` (${d.motivo})` : ''}`
+  return d.texto ?? d.zona_desc ?? d.detalle ?? ''
+}
+
+export default function App() {
+  const [viajes, setViajes] = useState<Viaje[]>([])
+  const [reloj, setReloj] = useState<Reloj | null>(null)
+  const [selId, setSelId] = useState<number | null>(null)
+  const [detalle, setDetalle] = useState<ViajeDetalle | null>(null)
+  const [offline, setOffline] = useState(false)
+  const [demo, setDemo] = useState(false)
+  const [msg, setMsg] = useState('')
+
+  const refrescar = useCallback(async () => {
+    try {
+      const [v, r, d] = await Promise.all([api.getViajes(), api.getReloj(), selId != null ? api.getViaje(selId) : null])
+      setViajes(v)
+      setReloj(r)
+      setDetalle(d)
+      setOffline(false)
+    } catch {
+      setOffline(true) // se mantienen los últimos datos
+    }
+  }, [selId])
+
+  useEffect(() => {
+    refrescar()
+    const t = setInterval(refrescar, 2000)
+    return () => clearInterval(t)
+  }, [refrescar])
+
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && setDemo((x) => !x)
+    window.addEventListener('keydown', k)
+    return () => window.removeEventListener('keydown', k)
+  }, [])
+
+  const accion = async (f: () => Promise<unknown>) => {
+    try {
+      await f()
+      setMsg('')
+    } catch (e) {
+      setMsg(String(e instanceof Error ? e.message : e))
+    }
+    refrescar()
+  }
+
+  const conteo = api.ESTADOS.map((s) => [s, viajes.filter((v) => v.estado === s).length] as const).filter(([, n]) => n > 0)
+  const sel = detalle?.id === selId ? detalle : null
+
+  return (
+    <div className="app">
+      <header>
+        <div className="reloj">{reloj ? api.hora(reloj.ahora, true) : '--:--:--'}</div>
+        <div className="conteo">
+          {conteo.map(([s, n]) => (
+            <span key={s} className="chip" style={{ borderColor: ESTILO[s].color }}>
+              <b style={{ color: ESTILO[s].color }}>{n}</b> {s.replace('_', ' ')}
+            </span>
+          ))}
+        </div>
+        {api.USE_MOCK && <span className="aviso">MOCK</span>}
+        {offline && <span className="aviso">sin conexión</span>}
+      </header>
+
+      <main>
+        <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
+          {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
+          <TileLayer
+            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+            attribution="&copy; OpenStreetMap"
+            className="tiles-oscuras"
+          />
+          {viajes.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} />)}
+          {viajes.map((v) => {
+            const e = ESTILO[v.estado]
+            return (
+              <CircleMarker
+                key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
+                center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
+                radius={v.id === selId ? 16 : 12}
+                pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
+                eventHandlers={{ click: () => setSelId(v.id) }}
+              >
+                <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
+                  {v.embarcacion?.nombre ?? `Viaje ${v.id}`}
+                </Tooltip>
+              </CircleMarker>
+            )
+          })}
+        </MapContainer>
+
+        {selId != null && (
+          <aside>
+            <button className="cerrar" onClick={() => setSelId(null)}>✕</button>
+            {!sel ? (
+              <p>Cargando…</p>
+            ) : (
+              <>
+                <h2>{sel.embarcacion?.nombre ?? `Viaje ${sel.id}`}</h2>
+                <div className="estado" style={{ background: ESTILO[sel.estado].color }}>{sel.estado.replace('_', ' ')}</div>
+                <dl>
+                  <dt>Patrón</dt><dd>{sel.pescador?.nombre ?? '—'}</dd>
+                  <dt>Tripulantes</dt><dd>{sel.tripulantes}</dd>
+                  <dt>Zona</dt><dd>{sel.zona_desc}</dd>
+                  <dt>Zarpe</dt><dd>{api.hora(sel.salida_ts)}</dd>
+                  <dt>Regreso</dt><dd>{api.hora(sel.eta_ts)}</dd>
+                  <dt>Último contacto</dt><dd>{api.hora(sel.ultimo_contacto_ts)}</dd>
+                </dl>
+                {sel.semaforo && (
+                  <div className="semaforo">
+                    <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
+                    {sel.semaforo_razon}
+                  </div>
+                )}
+                <h3>Eventos</h3>
+                <ol className="timeline">
+                  {[...sel.eventos].reverse().map((e) => (
+                    <li key={e.id}>
+                      <time>{api.hora(e.ts)}</time> <b>{e.tipo.replace('_', ' ')}</b>
+                      <div>{resumen(e)}</div>
+                    </li>
+                  ))}
+                </ol>
+              </>
+            )}
+          </aside>
+        )}
+      </main>
+
+      {demo && (
+        <div className="demo">
+          <button onClick={() => accion(api.postReset)}>Reset</button>
+          <button disabled={selId == null} onClick={() => accion(() => api.postSimularSilencio(selId!))}>Simular silencio</button>
+          <button disabled={selId == null} onClick={() => accion(() => api.postEscalar(selId!))}>Escalar</button>
+          {msg && <span className="error">{msg}</span>}
+        </div>
+      )}
+    </div>
+  )
+}

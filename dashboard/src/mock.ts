@@ -1,0 +1,101 @@
+// Datos falsos con la misma forma que GET /api/viajes y /api/viajes/{id}. Se usa con VITE_USE_MOCK=true.
+import type { Deriva, Estado, Evento, LatLon, Reloj, Viaje, ViajeDetalle } from './api'
+
+// Igual que el backend: datetimes UTC sin zona.
+const ts = (minDesdeAhora: number) => new Date(Date.now() + minDesdeAhora * 60_000).toISOString().slice(0, 19)
+
+// Polígono aproximado (elipse) alrededor de un centro; solo para ver ZonaBusqueda.
+const elipse = ([lat, lon]: LatLon, r: number): LatLon[] =>
+  Array.from({ length: 16 }, (_, i) => [lat + r * Math.sin((i / 16) * 2 * Math.PI), lon + 1.6 * r * Math.cos((i / 16) * 2 * Math.PI)])
+
+const deriva = (lat: number, lon: number): Deriva => ({
+  t0: ts(-40),
+  resultados: [1, 3, 6].map((h) => {
+    const c: LatLon = [lat + 0.012 * h, lon - 0.006 * h]
+    return { horas: h, centro: c, poligono_50: elipse(c, 0.008 * h), poligono_90: elipse(c, 0.016 * h) }
+  }),
+})
+
+const base = (id: number, nombre: string, matricula: string, color: string, pescador: string): Pick<Viaje, 'embarcacion' | 'pescador'> => ({
+  embarcacion: { id, nombre, matricula, eslora_m: 9 + id, color, armador_id: id },
+  pescador: {
+    id, nombre: pescador, telefono_e164: `+5690000000${id}`, caleta_id: 1,
+    contactos_emergencia: [{ nombre: 'Familia', telefono: `+5690000010${id}`, relacion: 'esposa' }],
+  },
+})
+
+function inicial(): ViajeDetalle[] {
+  const v1: ViajeDetalle = {
+    id: 1, embarcacion_id: 1, pescador_id: 1, tripulantes: 3,
+    zona_desc: '8 millas al noroeste de Caleta Tumbes', zona_lat: -36.55, zona_lon: -73.26,
+    salida_ts: ts(-180), eta_ts: ts(240), intervalo_checkin_min: 120, estado: 'EN_MAR',
+    ultima_lat: -36.56, ultima_lon: -73.27, ultima_pos_ts: ts(-30), ultimo_contacto_ts: ts(-30),
+    semaforo: 'verde', semaforo_razon: 'Ola máx 1.4 m; ráfagas 15 kn',
+    checkin_pedido_ts: null, llamada_id: null, estado_desde_ts: ts(-180), fantasma: true, deriva: null,
+    ...base(1, 'San Pedro II', 'TAL-1021', 'azul', 'Juan Pérez'),
+    riesgo: { semaforo: 'verde', razon: 'Ola máx 1.4 m; ráfagas 15 kn' },
+    eventos: [],
+  }
+  const v2: ViajeDetalle = {
+    id: 2, embarcacion_id: 2, pescador_id: 2, tripulantes: 4,
+    zona_desc: '12 millas al oeste de Punta Tumbes', zona_lat: -36.62, zona_lon: -73.37,
+    salida_ts: ts(-300), eta_ts: ts(60), intervalo_checkin_min: 120, estado: 'LLAMANDO',
+    ultima_lat: null, ultima_lon: null, ultima_pos_ts: null, ultimo_contacto_ts: ts(-150),
+    semaforo: 'amarillo', semaforo_razon: 'Ola máx 2.3 m; ráfagas 24 kn',
+    checkin_pedido_ts: ts(-30), llamada_id: 'conv_mock_2', estado_desde_ts: ts(-2), fantasma: false, deriva: null,
+    ...base(2, 'Doña Rosa', 'TAL-0874', 'blanco y rojo', 'Pedro Soto'),
+    riesgo: { semaforo: 'amarillo', razon: 'Ola máx 2.3 m; ráfagas 24 kn' },
+    eventos: [],
+  }
+  const v3: ViajeDetalle = {
+    id: 3, embarcacion_id: 3, pescador_id: 3, tripulantes: 2,
+    zona_desc: '15 millas al suroeste de Talcahuano', zona_lat: -36.78, zona_lon: -73.42,
+    salida_ts: ts(-420), eta_ts: ts(-60), intervalo_checkin_min: 120, estado: 'ALERTA_CALETA',
+    ultima_lat: -36.76, ultima_lon: -73.40, ultima_pos_ts: ts(-40), ultimo_contacto_ts: ts(-40),
+    semaforo: 'rojo', semaforo_razon: 'Ola máx 3.2 m a las 15:00; ráfagas 31 kn',
+    checkin_pedido_ts: ts(-60), llamada_id: 'conv_mock_3', estado_desde_ts: ts(-5), fantasma: false,
+    deriva: deriva(-36.76, -73.40),
+    ...base(3, 'Estrella del Mar', 'TAL-1530', 'amarillo', 'María González'),
+    riesgo: { semaforo: 'rojo', razon: 'Ola máx 3.2 m a las 15:00; ráfagas 31 kn' },
+    eventos: [],
+  }
+  let n = 0
+  const ev = (v: ViajeDetalle, min: number, tipo: string, detalle_json: Record<string, unknown>) =>
+    v.eventos.push({ id: ++n, viaje_id: v.id, ts: ts(min), tipo, detalle_json } satisfies Evento)
+  ev(v1, -180, 'zarpe', { zona_desc: v1.zona_desc, tripulantes: 3, eta_ts: v1.eta_ts })
+  ev(v1, -30, 'checkin', { lat: -36.56, lon: -73.27, texto: 'todo bien' })
+  ev(v2, -300, 'zarpe', { zona_desc: v2.zona_desc, tripulantes: 4, eta_ts: v2.eta_ts })
+  ev(v2, -30, 'recordatorio', { texto: '¿Todo bien a bordo? Responde "ok".' })
+  ev(v2, -17, 'cambio_estado', { de: 'EN_MAR', a: 'ATRASADO', motivo: 'check-in sin respuesta' })
+  ev(v2, -2, 'cambio_estado', { de: 'ATRASADO', a: 'LLAMANDO', motivo: 'sin respuesta al recordatorio' })
+  ev(v2, -2, 'llamada', { modo: 'pescador', llamada_id: 'conv_mock_2' })
+  ev(v3, -420, 'zarpe', { zona_desc: v3.zona_desc, tripulantes: 2, eta_ts: v3.eta_ts })
+  ev(v3, -40, 'checkin', { lat: -36.76, lon: -73.40, texto: 'subiendo la mar' })
+  ev(v3, -20, 'cambio_estado', { de: 'EN_MAR', a: 'ATRASADO', motivo: 'check-in sin respuesta' })
+  ev(v3, -10, 'cambio_estado', { de: 'ATRASADO', a: 'LLAMANDO', motivo: 'sin respuesta al recordatorio' })
+  ev(v3, -5, 'cambio_estado', { de: 'LLAMANDO', a: 'ALERTA_CALETA', motivo: 'no contestó' })
+  ev(v3, -5, 'alerta_contactos', { texto: 'Estrella del Mar sin contacto desde las 14:20.' })
+  ev(v3, -5, 'deriva', { lat: -36.76, lon: -73.40, t0: ts(-40) })
+  return [v1, v2, v3]
+}
+
+let viajes = inicial()
+const sinEventos = ({ eventos: _e, riesgo: _r, ...v }: ViajeDetalle): Viaje => v
+
+export const getViajes = async (): Promise<Viaje[]> => viajes.map(sinEventos)
+export const getViaje = async (id: number): Promise<ViajeDetalle> => {
+  const v = viajes.find((x) => x.id === id)
+  if (!v) throw new Error('404 Viaje no encontrado')
+  return structuredClone(v)
+}
+export const getReloj = async (): Promise<Reloj> => ({ ahora: new Date().toISOString(), demo_speed: 1 })
+export const reset = async () => { viajes = inicial(); return { ok: true } }
+// ponytail: el mock solo cambia el estado; la máquina de estados real está en el backend.
+export const setEstado = async (id: number, estado: Estado) => {
+  const v = viajes.find((x) => x.id === id)
+  if (v) {
+    v.eventos.push({ id: Date.now(), viaje_id: id, ts: ts(0), tipo: 'cambio_estado', detalle_json: { de: v.estado, a: estado, motivo: 'demo (mock)' } })
+    v.estado = estado
+  }
+  return { ok: true }
+}
