@@ -136,6 +136,7 @@ def _variables_llamada(s: Session, v: Viaje) -> dict:
     caleta = s.get(Caleta, pescador.caleta_id) if pescador else None
     return {
         "viaje_id": v.id,
+        "producto": config.NOMBRE_PRODUCTO,
         "nombre": pescador.nombre if pescador else "",
         "embarcacion": emb.nombre if emb else "",
         "caleta": caleta.nombre if caleta else "",

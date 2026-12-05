@@ -6,10 +6,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Nombre visible del producto. Solo en textos visibles; los identificadores de código van en ASCII.
+NOMBRE_PRODUCTO = "Pirigüín"
+
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
 DEMO_SPEED = float(os.getenv("DEMO_SPEED", "60"))
 DATABASE_URL = os.getenv(
-    "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'vigia.db').as_posix()}"
+    "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'piriguin.db').as_posix()}"
 )
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
 
