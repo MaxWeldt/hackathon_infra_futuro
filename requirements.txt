@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+sqlmodel
+httpx
+python-dotenv
+python-multipart
+apscheduler
+twilio
+elevenlabs
+numpy
+scipy
+shapely
+pytest
