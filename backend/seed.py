@@ -1,0 +1,107 @@
+# TEMPORAL — Benja lo reemplaza (mantener la firma seed(reset: bool))
+"""Datos de demo: Caleta Tumbes (Talcahuano), 4 pescadores, 4 embarcaciones, 2 viajes EN_MAR.
+
+Uso: python -m backend.seed  (resetea la DB)
+"""
+from datetime import timedelta
+
+from sqlmodel import Session, delete, select
+
+from backend import db, reloj
+from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
+
+CALETA = {"nombre": "Caleta Tumbes", "lat": -36.633, "lon": -73.088, "capitania": "Talcahuano"}
+
+PESCADORES = [
+    ("Juan Pérez", "+56900000001", "María Pérez", "esposa"),
+    ("Pedro Soto", "+56900000002", "Ana Soto", "hija"),
+    ("Luis Muñoz", "+56900000003", "Rosa Muñoz", "madre"),
+    ("Carlos Rojas", "+56900000004", "Elena Rojas", "esposa"),
+]
+
+EMBARCACIONES = [
+    ("Don Lucho", "TAL-1234", 9.5, "azul"),
+    ("Santa Rosa", "TAL-2345", 8.0, "blanco"),
+    ("Esperanza II", "TAL-3456", 11.0, "rojo"),
+    ("El Tumbino", "TAL-4567", 7.5, "verde"),
+]
+
+# Viajes EN_MAR (coordenadas mar adentro frente a Talcahuano, nunca en tierra)
+VIAJES = [
+    # (indice pescador/embarcación, tripulantes, zona_desc, lat, lon, semaforo, razon)
+    (0, 4, "12 millas al oeste de Punta Tumbes", -36.62, -73.33, "amarillo", "Ola máx 2.3 m; ráfagas 24 kn"),
+    (1, 3, "8 millas al noroeste de Caleta Tumbes", -36.55, -73.24, "verde", "Ola máx 1.4 m; ráfagas 15 kn"),
+]
+
+
+def _borrar_todo(s: Session) -> None:
+    for modelo in (Evento, Viaje, Embarcacion, Pescador, Caleta):
+        s.exec(delete(modelo))
+    s.commit()
+
+
+def seed(reset: bool = False) -> bool:
+    """Carga los datos de demo. Sin reset, no hace nada si ya hay datos. Devuelve True si sembró."""
+    db.init_db()
+    with Session(db.engine) as s:
+        if reset:
+            _borrar_todo(s)
+        elif s.exec(select(Caleta)).first() is not None:
+            return False
+
+        t = reloj.ahora()
+        caleta = Caleta(**CALETA)
+        s.add(caleta)
+        s.flush()
+
+        pescadores = []
+        for i, (nombre, tel, contacto, relacion) in enumerate(PESCADORES):
+            p = Pescador(
+                nombre=nombre,
+                telefono_e164=tel,
+                caleta_id=caleta.id,
+                contactos_emergencia=[
+                    {"nombre": contacto, "telefono": f"+5690000001{i + 1}", "relacion": relacion}
+                ],
+            )
+            s.add(p)
+            pescadores.append(p)
+        s.flush()
+
+        embarcaciones = []
+        for (nombre, matricula, eslora, color), p in zip(EMBARCACIONES, pescadores):
+            e = Embarcacion(nombre=nombre, matricula=matricula, eslora_m=eslora, color=color, armador_id=p.id)
+            s.add(e)
+            embarcaciones.append(e)
+        s.flush()
+
+        for i, trip, zona, lat, lon, semaforo, razon in VIAJES:
+            v = Viaje(
+                embarcacion_id=embarcaciones[i].id,
+                pescador_id=pescadores[i].id,
+                tripulantes=trip,
+                zona_desc=zona,
+                zona_lat=lat,
+                zona_lon=lon,
+                salida_ts=t - timedelta(hours=3),
+                eta_ts=t + timedelta(hours=5),
+                estado=Estado.EN_MAR,
+                ultima_lat=lat,
+                ultima_lon=lon,
+                ultima_pos_ts=t - timedelta(minutes=30),
+                ultimo_contacto_ts=t - timedelta(minutes=30),
+                semaforo=semaforo,
+                semaforo_razon=razon,
+            )
+            s.add(v)
+            s.flush()
+            s.add(Evento(viaje_id=v.id, ts=v.salida_ts, tipo="zarpe", detalle_json={"zona_desc": zona}))
+            s.add(Evento(viaje_id=v.id, ts=v.ultimo_contacto_ts, tipo="checkin",
+                         detalle_json={"lat": lat, "lon": lon}))
+        s.commit()
+    return True
+
+
+if __name__ == "__main__":
+    seed(reset=True)
+    print("Seed listo.")
