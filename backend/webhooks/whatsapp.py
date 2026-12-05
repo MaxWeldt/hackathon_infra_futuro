@@ -1,16 +1,76 @@
-# DUEÑO: Lucas — T-L2 completa el flujo real
-import logging
+# DUEÑO: Lucas — webhook de WhatsApp (Twilio) + enrutamiento (PLAN.md T-L5)
+"""Responde a Twilio al instante (TwiML vacío) y procesa en background:
 
-from fastapi import APIRouter, Form
+audio → stt_tts.transcribir → parser_llm.parsear → según la intención:
+- emergencia → viajes.marcar_emergencia (si no hay viaje abierto, se crea uno para poder alertar)
+- regreso    → viajes.registrar_regreso
+- zarpe      → si faltan datos: borrador por teléfono + mensajes.pedir_dato_faltante
+               completo: crear_viaje → riesgo.evaluar → zarpe_confirmado → sintetizar → enviar_whatsapp
+               → avisar_contactos(plan)
+- checkin / otro con viaje abierto → viajes.registrar_checkin (cualquier mensaje cuenta, context.md 6.2)
+
+Idempotencia: Twilio reintenta si no respondemos a tiempo; cada MessageSid se procesa una sola vez.
+"""
+import logging
+import threading
+import time
+from collections import OrderedDict
+from datetime import timedelta
+
+from fastapi import APIRouter, BackgroundTasks, Form
 from fastapi.responses import Response
-from xml.sax.saxutils import escape
+from sqlmodel import Session, select
+
+from backend import config, db, reloj
+from backend.models import ESTADOS_ACTIVOS, Caleta, Embarcacion, Estado, Pescador, Viaje
+from backend.servicios import mensajes, notificaciones, parser_llm, riesgo, stt_tts, viajes
 
 router = APIRouter(prefix="/webhooks")
 log = logging.getLogger(__name__)
 
+TWIML_VACIO = "<Response></Response>"
 
+# Textos propios del enrutamiento (Benja puede moverlos a mensajes.py)
+TXT_AYUDA = "Para registrar su salida, cuénteme a dónde va, cuántos van y a qué hora vuelve."
+TXT_ANOTADO = "Anotado. Gracias por avisar."
+TXT_SIN_VIAJE_REGRESO = "No tengo un viaje abierto a su nombre. ¡Que esté bien!"
+TXT_YA_EN_MAR = "Ya tiene un viaje abierto. Cuando vuelva a tierra, avíseme con un 'llegué'."
+TXT_NO_ENTENDI_AUDIO = "No pude escuchar bien el audio. ¿Me lo puede repetir o escribir?"
+TXT_ERROR = "Tuve un problema procesando su mensaje. ¿Me lo puede repetir?"
+TXT_NO_REGISTRADO = "Su número no está registrado en {producto}. Pida que lo inscriban en la caleta."
+
+# ------------------------------------------------------------------ idempotencia y borradores
+_LOCK = threading.Lock()
+_SIDS: "OrderedDict[str, float]" = OrderedDict()
+_MAX_SIDS = 2000
+BORRADORES: dict[str, dict] = {}  # teléfono → parseo parcial de un zarpe
+BORRADOR_TTL_S = 15 * 60  # segundos reales
+
+
+def _primera_vez(sid: str) -> bool:
+    if not sid:
+        return True
+    with _LOCK:
+        if sid in _SIDS:
+            return False
+        _SIDS[sid] = time.time()
+        while len(_SIDS) > _MAX_SIDS:
+            _SIDS.popitem(last=False)
+        return True
+
+
+def _borrador(tel: str) -> dict | None:
+    b = BORRADORES.get(tel)
+    if b and time.time() - b["_t"] > BORRADOR_TTL_S:
+        BORRADORES.pop(tel, None)
+        return None
+    return b
+
+
+# ------------------------------------------------------------------ webhook
 @router.post("/whatsapp")
 async def whatsapp(
+    background: BackgroundTasks,
     From: str = Form(""),
     Body: str = Form(""),
     NumMedia: int = Form(0),
@@ -20,6 +80,228 @@ async def whatsapp(
     Longitude: float | None = Form(None),
     MessageSid: str = Form(""),
 ):
-    print(f"[WA] de={From} body={Body!r} media={NumMedia} {MediaUrl0} {MediaContentType0} pos=({Latitude},{Longitude}) sid={MessageSid}")
-    twiml = f"<Response><Message>Recibido: {escape(Body)}</Message></Response>"
-    return Response(content=twiml, media_type="application/xml; charset=utf-8")
+    print(
+        f"[WA] de={From} body={Body!r} media={NumMedia} {MediaUrl0} {MediaContentType0} "
+        f"pos=({Latitude},{Longitude}) sid={MessageSid}"
+    )
+    if _primera_vez(MessageSid):
+        background.add_task(
+            procesar_mensaje, From, Body, NumMedia, MediaUrl0, MediaContentType0, Latitude, Longitude
+        )
+    else:
+        print(f"[WA] {MessageSid} duplicado: ignorado")
+    return Response(content=TWIML_VACIO, media_type="application/xml; charset=utf-8")
+
+
+# ------------------------------------------------------------------ procesamiento
+def _enviar(tel: str, texto: str, audio_url: str | None = None) -> None:
+    try:
+        notificaciones.enviar_whatsapp(tel, texto, audio_url)
+    except Exception:  # noqa: BLE001
+        log.exception("enviar_whatsapp falló")
+
+
+def _pescador_por_telefono(s: Session, tel: str) -> Pescador | None:
+    p = s.exec(select(Pescador).where(Pescador.telefono_e164 == tel)).first()
+    if p is not None or not config.DEMO_MODE:
+        return p
+    # DEMO_MODE: un número desconocido se registra solo en la primera caleta (para probar con cualquier celular)
+    caleta = s.exec(select(Caleta)).first()
+    if caleta is None:
+        return None
+    p = Pescador(nombre=f"Pescador {tel[-4:]}", telefono_e164=tel, caleta_id=caleta.id, contactos_emergencia=[])
+    s.add(p)
+    s.commit()
+    s.refresh(p)
+    print(f"[WA] DEMO_MODE: pescador nuevo registrado {tel}")
+    return p
+
+
+def _viaje_activo(s: Session, pescador_id: int) -> Viaje | None:
+    return s.exec(
+        select(Viaje)
+        .where(Viaje.pescador_id == pescador_id, Viaje.estado.in_(ESTADOS_ACTIVOS))
+        .order_by(Viaje.salida_ts.desc())
+    ).first()
+
+
+def _embarcacion_de(s: Session, p: Pescador) -> Embarcacion:
+    e = s.exec(select(Embarcacion).where(Embarcacion.armador_id == p.id)).first()
+    if e is None:
+        e = Embarcacion(nombre=f"Bote de {p.nombre}", matricula="S/M", eslora_m=0, color="desconocido", armador_id=p.id)
+        s.add(e)
+        s.commit()
+        s.refresh(e)
+    return e
+
+
+def _caleta_dict(s: Session, p: Pescador) -> dict:
+    c = s.get(Caleta, p.caleta_id)
+    return {"nombre": c.nombre, "lat": c.lat, "lon": c.lon} if c else {}
+
+
+def _texto_de(body: str, num_media: int, media_url: str | None, content_type: str | None) -> str | None:
+    """Texto del mensaje; si trae audio, lo transcribe. None si el audio no se pudo transcribir."""
+    texto = (body or "").strip()
+    if num_media and media_url and (content_type or "").startswith("audio"):
+        try:
+            transcrito = stt_tts.transcribir(media_url, content_type)
+            print(f"[WA] transcripción: {transcrito!r}")
+            texto = f"{texto} {transcrito}".strip()
+        except Exception:  # noqa: BLE001
+            log.exception("transcribir falló")
+            return texto or None
+    return texto
+
+
+def procesar_mensaje(
+    from_: str,
+    body: str,
+    num_media: int = 0,
+    media_url: str | None = None,
+    content_type: str | None = None,
+    lat: float | None = None,
+    lon: float | None = None,
+) -> None:
+    tel = from_.replace("whatsapp:", "").strip()
+    try:
+        _procesar(tel, body, num_media, media_url, content_type, lat, lon)
+    except Exception:  # noqa: BLE001
+        log.exception("procesar_mensaje falló")
+        print(f"[WA] error procesando mensaje de {tel}")
+        _enviar(tel, TXT_ERROR)
+
+
+def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
+    with Session(db.engine, expire_on_commit=False) as s:
+        p = _pescador_por_telefono(s, tel)
+        if p is None:
+            _enviar(tel, TXT_NO_REGISTRADO.format(producto=config.NOMBRE_PRODUCTO))
+            return
+        activo = _viaje_activo(s, p.id)
+        caleta = _caleta_dict(s, p)
+        pescador_id, activo_id = p.id, (activo.id if activo else None)
+
+    texto = _texto_de(body, num_media, media_url, content_type)
+    if texto is None:
+        _enviar(tel, TXT_NO_ENTENDI_AUDIO)
+        return
+
+    # Solo ubicación (sin texto): check-in con posición
+    if not texto and lat is not None and lon is not None:
+        if activo_id:
+            viajes.registrar_checkin(activo_id, lat=lat, lon=lon, texto="(ubicación)")
+            _enviar(tel, TXT_ANOTADO)
+        else:
+            _enviar(tel, TXT_AYUDA)
+        return
+
+    parseo = parser_llm.parsear(texto, caleta)
+    print(f"[WA] parseo ({parseo['fuente']}): {parseo}")
+    intencion = parseo["intencion"]
+
+    # 1) Emergencia: siempre primero
+    if parseo["es_emergencia"]:
+        BORRADORES.pop(tel, None)
+        if activo_id is None:  # sin viaje abierto igual hay que poder alertar y calcular deriva
+            activo_id = _crear_viaje(tel, pescador_id, caleta, parseo, emergencia=True).id
+        viajes.marcar_emergencia(activo_id, detalle=texto, lat=lat, lon=lon)
+        return
+
+    # 2) Regreso
+    if intencion == "regreso":
+        BORRADORES.pop(tel, None)
+        if activo_id:
+            viajes.registrar_regreso(activo_id)  # la bienvenida la envía la máquina de estados
+        else:
+            _enviar(tel, TXT_SIN_VIAJE_REGRESO)
+        return
+
+    # 3) Viaje abierto: cualquier otro mensaje es check-in
+    if activo_id:
+        viajes.registrar_checkin(activo_id, lat=lat, lon=lon, texto=texto)
+        _enviar(tel, TXT_YA_EN_MAR if intencion == "zarpe" else TXT_ANOTADO)
+        return
+
+    # 4) Zarpe (o respuesta a un dato faltante de un borrador)
+    borrador = _borrador(tel)
+    if intencion == "zarpe" or borrador:
+        if borrador:
+            for k, v in parseo.items():
+                if v not in (None, [], "") and k not in ("intencion", "faltantes", "fuente"):
+                    borrador[k] = v
+            parseo = {**borrador, "faltantes": _faltantes(borrador)}
+        if parseo["faltantes"]:
+            BORRADORES[tel] = {**parseo, "_t": time.time()}
+            _enviar(tel, mensajes.pedir_dato_faltante(parseo["faltantes"][0]))
+            return
+        BORRADORES.pop(tel, None)
+        _zarpe(tel, pescador_id, caleta, parseo)
+        return
+
+    _enviar(tel, TXT_AYUDA)
+
+
+def _faltantes(d: dict) -> list[str]:
+    f = []
+    if not d.get("eta_local"):
+        f.append(parser_llm.FALTA_ETA)
+    if d.get("zona_lat") is None or d.get("zona_lon") is None:
+        f.append(parser_llm.FALTA_ZONA)
+    if not d.get("tripulantes"):
+        f.append(parser_llm.FALTA_TRIPULANTES)
+    return f
+
+
+def _crear_viaje(tel: str, pescador_id: int, caleta: dict, parseo: dict, emergencia: bool = False,
+                 semaforo: dict | None = None) -> Viaje:
+    with Session(db.engine, expire_on_commit=False) as s:
+        p = s.get(Pescador, pescador_id)
+        emb_id = _embarcacion_de(s, p).id
+    ahora = reloj.ahora()
+    eta = parser_llm.eta_a_datetime(parseo["eta_local"]) if parseo.get("eta_local") else ahora + timedelta(hours=8)
+    lat = parseo.get("zona_lat") if parseo.get("zona_lat") is not None else caleta.get("lat")
+    lon = parseo.get("zona_lon") if parseo.get("zona_lon") is not None else caleta.get("lon")
+    zona = parseo.get("zona_desc") or ("(emergencia sin zona declarada)" if emergencia else "sin zona declarada")
+    return viajes.crear_viaje(
+        pescador_id=pescador_id,
+        embarcacion_id=emb_id,
+        tripulantes=parseo.get("tripulantes") or 1,
+        zona_desc=zona,
+        zona_lat=lat,
+        zona_lon=lon,
+        eta_ts=eta,
+        semaforo=(semaforo or {}).get("semaforo"),
+        semaforo_razon=(semaforo or {}).get("razon"),
+    )
+
+
+def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
+    ahora = reloj.ahora()
+    eta = parser_llm.eta_a_datetime(parseo["eta_local"])
+    try:
+        r = riesgo.evaluar(parseo["zona_lat"], parseo["zona_lon"], ahora, eta)
+    except Exception:  # noqa: BLE001
+        log.exception("riesgo.evaluar falló")
+        r = {"semaforo": None, "razon": "Sin pronóstico disponible"}
+    v = _crear_viaje(tel, pescador_id, caleta, parseo, semaforo=r)
+    texto = mensajes.zarpe_confirmado(v, r)
+    try:
+        audio_url = stt_tts.sintetizar(texto)
+    except Exception:  # noqa: BLE001
+        log.exception("sintetizar falló")
+        audio_url = None
+    _enviar(tel, texto, audio_url)
+    with Session(db.engine) as s:
+        p = s.get(Pescador, pescador_id)
+        nombre = p.nombre if p else tel
+    plan = (
+        f"{config.NOMBRE_PRODUCTO}: {nombre} zarpó desde {caleta.get('nombre', 'la caleta')} con "
+        f"{v.tripulantes} a bordo hacia {v.zona_desc}. Regreso estimado: {parseo['eta_local']}. "
+        f"Le avisaremos si no responde."
+    )
+    try:
+        notificaciones.avisar_contactos(v.id, plan)
+    except Exception:  # noqa: BLE001
+        log.exception("avisar_contactos falló")
+    print(f"[WA] zarpe registrado: viaje {v.id} semáforo={r.get('semaforo')}")
