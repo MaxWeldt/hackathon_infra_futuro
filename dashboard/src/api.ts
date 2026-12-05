@@ -47,11 +47,13 @@ export interface ViajeDetalle extends Viaje {
 }
 export interface Reloj { ahora: string; demo_speed: number }
 
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
+// VITE_API_BASE (nombre que usa Lucas) o VITE_API_URL; sin '/' final
+const BASE = (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '')
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
 
 async function req<T>(method: 'GET' | 'POST', path: string): Promise<T> {
-  const r = await fetch(BASE + path, { method })
+  // Sin este header, ngrok gratis responde una página HTML de advertencia en vez del JSON
+  const r = await fetch(BASE + path, { method, headers: { 'ngrok-skip-browser-warning': 'true' } })
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
   return r.json()
 }
