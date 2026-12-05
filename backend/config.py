@@ -35,6 +35,10 @@ ZONA_HORARIA = os.getenv("ZONA_HORARIA", "America/Santiago")
 
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 
+# Sindicato / caleta que recibe el Paquete SAR al pasar a ALERTA_SAR (E.164, ej. +569XXXXXXXX).
+# En la demo es el teléfono de un integrante del equipo. NUNCA un número de emergencia real (137, 133...).
+TELEFONO_SINDICATO = os.getenv("TELEFONO_SINDICATO", "")
+
 # Tiempos de escalamiento, en MINUTOS SIMULADOS (PLAN.md sección 4)
 INTERVALO_CHECKIN_MIN_DEFAULT = 120  # EN_MAR: cada cuánto se pide check-in
 GRACIA_CHECKIN_MIN = 20  # EN_MAR: check-in pedido sin respuesta → ATRASADO

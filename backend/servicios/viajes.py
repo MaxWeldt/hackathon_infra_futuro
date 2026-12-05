@@ -119,14 +119,23 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         _evento(s, v.id, "alerta_contactos", texto=texto)
 
     elif estado == Estado.ALERTA_SAR:
-        sar_url = f"{config.PUBLIC_BASE_URL}/api/viajes/{v.id}/sar"
+        sar_url = sar_url_de(v.id)  # vista del dashboard (Rafa); los datos: GET /api/viajes/{id}/sar
         texto = mensajes.alerta_sindicato(v, sar_url)
-        _accion(s, v, "alerta_sindicato", notificaciones.avisar_contactos, v.id, texto)
-        _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto)
+        if config.TELEFONO_SINDICATO:
+            _accion(s, v, "alerta_sindicato", notificaciones.enviar_whatsapp, config.TELEFONO_SINDICATO, texto)
+            destino = config.TELEFONO_SINDICATO
+        else:  # sin sindicato configurado: a los contactos de emergencia, para que el aviso no se pierda
+            _accion(s, v, "alerta_sindicato", notificaciones.avisar_contactos, v.id, texto)
+            destino = "contactos (TELEFONO_SINDICATO no configurado)"
+        _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto, destino=destino)
 
     elif estado == Estado.REGRESADO and tel:
         texto = mensajes.bienvenida_regreso(v)
         _accion(s, v, "bienvenida", notificaciones.enviar_whatsapp, tel, texto)
+
+
+def sar_url_de(viaje_id: int) -> str:
+    return f"{config.PUBLIC_BASE_URL.rstrip('/')}/sar/{viaje_id}"
 
 
 def caleta_de(s: Session, v: Viaje) -> Caleta | None:
@@ -177,7 +186,7 @@ def crear_viaje(
             zona_lat=zona_lat,
             zona_lon=zona_lon,
             salida_ts=ahora,
-            eta_ts=eta_ts,
+            eta_ts=reloj.aware(eta_ts),  # sin zona → hora de Chile (nunca mezclar naive y aware)
             intervalo_checkin_min=intervalo_checkin_min or config.INTERVALO_CHECKIN_MIN_DEFAULT,
             estado=Estado.PLANIFICADO,
             estado_desde_ts=ahora,

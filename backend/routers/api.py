@@ -8,6 +8,7 @@ from sqlmodel import Session, or_, select
 from backend import config, reloj
 from backend.db import get_session
 from backend.models import ESTADOS_ACTIVOS, Embarcacion, Estado, Evento, Pescador, Viaje
+from backend.servicios import sar
 
 router = APIRouter(prefix="/api")
 
@@ -58,3 +59,12 @@ def detalle_viaje(viaje_id: int, s: Session = Depends(get_session)):
     d["eventos"] = [e.model_dump() for e in eventos]
     d["riesgo"] = {"semaforo": v.semaforo, "razon": v.semaforo_razon}
     return d
+
+
+@router.get("/viajes/{viaje_id}/sar")
+def paquete_sar(viaje_id: int, s: Session = Depends(get_session)):
+    """Paquete SAR (context.md 6.4): JSON + "texto" para leer por teléfono. Horas en hora de Chile."""
+    p = sar.paquete_sar(viaje_id, s)
+    if p is None:
+        raise HTTPException(404, "Viaje no encontrado")
+    return p

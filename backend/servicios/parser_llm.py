@@ -12,7 +12,7 @@ import logging
 import math
 import re
 import unicodedata
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from typing import Literal
 
 import httpx
@@ -32,12 +32,7 @@ FALTA_ZONA = "zona de pesca"
 
 # ============================================================ zona horaria
 def zona_horaria():
-    try:
-        from zoneinfo import ZoneInfo
-
-        return ZoneInfo(config.ZONA_HORARIA)
-    except Exception:  # noqa: BLE001  (sin tzdata: diciembre en Chile continental = UTC-3)
-        return timezone(timedelta(hours=-3))
+    return reloj.zona_horaria()
 
 
 def ahora_local() -> datetime:
@@ -46,7 +41,7 @@ def ahora_local() -> datetime:
 
 def eta_a_datetime(eta_local: str, desde: datetime | None = None) -> datetime:
     """'18:00' → próxima ocurrencia de esa hora local (hoy o mañana), con zona horaria."""
-    base = (desde or reloj.ahora()).astimezone(zona_horaria())
+    base = reloj.a_local(desde or reloj.ahora())
     h, m = (int(x) for x in eta_local.split(":"))
     eta = base.replace(hour=h, minute=m, second=0, microsecond=0)
     return eta if eta > base else eta + timedelta(days=1)

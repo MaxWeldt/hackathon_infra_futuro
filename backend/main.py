@@ -1,7 +1,13 @@
 import asyncio
 import contextlib
+import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+
+# Logs en UTF-8 también cuando la salida va a un archivo o pipe (en Windows sería cp1252: "embarcaci�n")
+for _stream in (sys.stdout, sys.stderr):
+    with contextlib.suppress(AttributeError, ValueError):
+        _stream.reconfigure(encoding="utf-8", errors="replace")
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
