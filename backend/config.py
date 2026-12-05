@@ -6,10 +6,13 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+# Nombre visible del producto. Solo en textos visibles; los identificadores de código van en ASCII.
+NOMBRE_PRODUCTO = "Pirigüín"
+
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
 DEMO_SPEED = float(os.getenv("DEMO_SPEED", "60"))
 DATABASE_URL = os.getenv(
-    "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'vigia.db').as_posix()}"
+    "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'piriguin.db').as_posix()}"
 )
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
 
@@ -28,14 +31,17 @@ LLM_MODEL = os.getenv("LLM_MODEL", "")
 
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 
-# Tiempos de escalamiento (minutos simulados)
-GRACIA_CHECKIN_MIN = 20
-ETA_TOLERANCIA_MIN = 30
-ATRASADO_A_LLAMADA_MIN = 15
-LLAMADA_SIN_RESULTADO_MIN = 10
-ALERTA_A_SAR_MIN = 30
-TICK_SEGUNDOS = 2  # segundos REALES entre ticks del scheduler
-INTERVALO_CHECKIN_MIN_DEFAULT = 120
+# Tiempos de escalamiento, en MINUTOS SIMULADOS (PLAN.md sección 4)
+INTERVALO_CHECKIN_MIN_DEFAULT = 120  # EN_MAR: cada cuánto se pide check-in
+GRACIA_CHECKIN_MIN = 20  # EN_MAR: check-in pedido sin respuesta → ATRASADO
+GRACIA_ETA_MIN = 30  # EN_MAR: eta + esto vencida → ATRASADO
+ATRASADO_A_LLAMADA_MIN = 15  # ATRASADO sin respuesta → LLAMANDO
+ESPERA_RESULTADO_LLAMADA_MIN = 10  # LLAMANDO sin resultado → ALERTA_CALETA
+ALERTA_CALETA_A_SAR_MIN = 30  # ALERTA_CALETA → ALERTA_SAR
+
+# Scheduler
+TICK_SEGUNDOS = 2  # segundos REALES entre ticks
+SCHEDULER_ACTIVO = os.getenv("SCHEDULER_ACTIVO", "true").lower() == "true"
 
 # Umbrales de riesgo PROVISORIOS (calibrables por Capitanía)
 OLA_ROJO_M = 3.0

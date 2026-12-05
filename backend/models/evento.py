@@ -12,7 +12,7 @@ class Evento(SQLModel, table=True):
 
     id: int | None = Field(default=None, primary_key=True)
     viaje_id: int = Field(foreign_key="viaje.id")
-    ts: datetime = Field(default_factory=reloj.ahora)
+    ts: datetime = Field(default_factory=lambda: reloj.ahora())
     tipo: str
     detalle_json: dict[str, Any] = Field(
         default_factory=dict,

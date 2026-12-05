@@ -1,4 +1,4 @@
-# CONTEXTO DEL PROYECTO — "VIGÍA" (nombre de trabajo)
+# CONTEXTO DEL PROYECTO — "PIRIGÜÍN" (nombre de trabajo)
 ### Hack Infra Futuro 2026 · Track 04 "Industrias Olvidadas" · Equipo de 4
 
 > **Para la IA que lea esto (Claude Code, Cursor, etc.):** eres el asistente de desarrollo de un equipo de 4 personas en una hackathon de ~19 horas efectivas. Este archivo es la fuente de verdad del proyecto. Antes de escribir código, lee la sección de tu rol, respeta los **contratos de API** (sección 8) para no romper el trabajo de los demás y prioriza siempre que el **flujo principal funcione de punta a punta** antes de pulir. Responde en español.
@@ -7,7 +7,7 @@
 
 ## 0. TL;DR
 
-**Vigía es un agente de seguridad para pescadores artesanales que funciona por WhatsApp y voz, sin app ni teclado.**
+**Pirigüín es un agente de seguridad para pescadores artesanales que funciona por WhatsApp y voz, sin app ni teclado.**
 
 1. **Antes de zarpar:** el pescador manda un audio ("salgo de Tumbes a la jibia, vamos 4, vuelvo a las 6"). El agente registra el plan de viaje, revisa oleaje, viento y estado del puerto para esa zona y horario, y responde con un **semáforo** (verde, amarillo o rojo) en una nota de voz.
 2. **Durante la salida:** pide check-ins periódicos. Un "ok" o la ubicación basta. Si el pronóstico empeora, avisa proactivamente para que vuelvan.
@@ -317,7 +317,7 @@ GET  /api/reloj                  → hora simulada actual
 
 ### 8.6 Agente de voz (ElevenLabs): prompt base
 ```
-Eres "Vigía", el asistente de seguridad de la caleta {caleta}. Llamas a {nombre}, de la embarcación
+Eres "Pirigüín", el asistente de seguridad de la caleta {caleta}. Llamas a {nombre}, de la embarcación
 "{embarcacion}", porque no ha respondido el último check-in. Habla en español chileno, simple, cálido y
 breve (frases cortas). Objetivo: confirmar si está bien.
 1) Saluda y pregunta si están todos bien.
@@ -334,7 +334,7 @@ El webhook `POST /webhooks/llamada_resultado` actualiza el estado del Viaje.
 
 ## 9. Estructura del repo
 ```
-vigia/
+piriguin/
 ├── backend/
 │   ├── main.py              # FastAPI app + routers
 │   ├── config.py            # umbrales, intervalos, DEMO_SPEED
