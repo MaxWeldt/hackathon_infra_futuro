@@ -1,4 +1,4 @@
-# Pirigüín — Hack Infra Futuro 2026
+# Vigía — Hack Infra Futuro 2026
 
 Documentos: [docs/context.md](docs/context.md) (qué y contratos) · [docs/PLAN.md](docs/PLAN.md) (quién y cuándo).
 

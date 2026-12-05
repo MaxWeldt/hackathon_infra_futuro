@@ -22,4 +22,4 @@ async def whatsapp(
 ):
     print(f"[WA] de={From} body={Body!r} media={NumMedia} {MediaUrl0} {MediaContentType0} pos=({Latitude},{Longitude}) sid={MessageSid}")
     twiml = f"<Response><Message>Recibido: {escape(Body)}</Message></Response>"
-    return Response(content=twiml, media_type="application/xml; charset=utf-8")
+    return Response(content=twiml, media_type="application/xml")

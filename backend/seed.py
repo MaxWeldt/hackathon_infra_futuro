@@ -5,7 +5,7 @@ Uso: python -m backend.seed  (resetea la DB)
 """
 from datetime import timedelta
 
-from sqlmodel import Session, select
+from sqlmodel import Session, delete, select
 
 from backend import db, reloj
 from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
@@ -27,8 +27,6 @@ EMBARCACIONES = [
 ]
 
 # Viajes EN_MAR (coordenadas mar adentro frente a Talcahuano, nunca en tierra)
-# NOTA PARA BENJA: los viajes de relleno deben ir con fantasma=True (el scheduler los ignora;
-# si no, piden check-in y escalan solos, y con Twilio real llamarían a números de relleno).
 VIAJES = [
     # (indice pescador/embarcación, tripulantes, zona_desc, lat, lon, semaforo, razon)
     (0, 4, "12 millas al oeste de Punta Tumbes", -36.62, -73.33, "amarillo", "Ola máx 2.3 m; ráfagas 24 kn"),
@@ -36,14 +34,19 @@ VIAJES = [
 ]
 
 
+def _borrar_todo(s: Session) -> None:
+    for modelo in (Evento, Viaje, Embarcacion, Pescador, Caleta):
+        s.exec(delete(modelo))
+    s.commit()
+
+
 def seed(reset: bool = False) -> bool:
     """Carga los datos de demo. Sin reset, no hace nada si ya hay datos. Devuelve True si sembró."""
-    if reset:
-        db.reset_db()  # borra la DB completa (tablas incluidas) y la recrea
-    else:
-        db.init_db()
+    db.init_db()
     with Session(db.engine) as s:
-        if not reset and s.exec(select(Caleta)).first() is not None:
+        if reset:
+            _borrar_todo(s)
+        elif s.exec(select(Caleta)).first() is not None:
             return False
 
         t = reloj.ahora()
@@ -83,14 +86,12 @@ def seed(reset: bool = False) -> bool:
                 salida_ts=t - timedelta(hours=3),
                 eta_ts=t + timedelta(hours=5),
                 estado=Estado.EN_MAR,
-                estado_desde_ts=t - timedelta(hours=3),
                 ultima_lat=lat,
                 ultima_lon=lon,
                 ultima_pos_ts=t - timedelta(minutes=30),
                 ultimo_contacto_ts=t - timedelta(minutes=30),
                 semaforo=semaforo,
                 semaforo_razon=razon,
-                fantasma=True,  # relleno para el mapa
             )
             s.add(v)
             s.flush()

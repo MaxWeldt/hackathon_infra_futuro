@@ -1,4 +1,4 @@
-# PLAN DE DESARROLLO — PIRIGÜÍN
+# PLAN DE DESARROLLO — VIGÍA
 ### Hack Infra Futuro 2026 · Sáb 5 dic 18:15 → Dom 6 dic 13:00 (entrega)
 
 > Va en el repo como `docs/PLAN.md`, junto a `docs/context.md`.
@@ -283,7 +283,7 @@ Con DEMO_SPEED=60, el camino completo desde el silencio hasta ALERTA_CALETA dura
 
 **T-M2 · Llamada saliente funcionando (18:50–19:45) → I0, LA TAREA MÁS CRÍTICA DE LA TARDE**
 1. Obtener un número de Twilio (el de trial sirve).
-2. ElevenLabs → Agents: crear **"Pirigüín – pescador"** con el prompt de context.md 8.6 (se puede copiar y pegar), idioma español, una voz latina cálida y variables `{{nombre}}`, `{{embarcacion}}`, `{{caleta}}` y `{{viaje_id}}`.
+2. ElevenLabs → Agents: crear **"Vigía – pescador"** con el prompt de context.md 8.6 (se puede copiar y pegar), idioma español, una voz latina cálida y variables `{{nombre}}`, `{{embarcacion}}`, `{{caleta}}` y `{{viaje_id}}`.
 3. ElevenLabs → Phone Numbers → importar el número de Twilio. Anotar `ELEVENLABS_AGENT_ID` y `ELEVENLABS_PHONE_NUMBER_ID`.
 4. `scripts/test_llamada.py`: `POST https://api.elevenlabs.io/v1/convai/twilio/outbound-call` con `agent_id`, `agent_phone_number_id`, `to_number` y `conversation_initiation_client_data.dynamic_variables`.
 - **Listo cuando:** **suena tu celular**, el agente te saluda por tu nombre y se puede conversar. **Si a las 19:45 no funciona, avisar al tiro.** Lucas o Rafa ayudan con Claude Code.
@@ -307,7 +307,7 @@ Con DEMO_SPEED=60, el camino completo desde el silencio hasta ALERTA_CALETA dura
 - **Listo cuando:** al contestar "estamos bien" el viaje vuelve a EN_MAR, y con "nos volcamos" pasa a ALERTA_CALETA.
 
 **T-M6 · Agente "familia" (00:00–02:30) → M2**
-Segundo agente: "Le llamo de Pirigüín, de la caleta {caleta}. No hemos podido contactar a {nombre} de la embarcación {embarcacion} desde las {hora}. Ya avisamos a la caleta. ¿Usted ha sabido algo de él?". Tono calmado y **nunca** afirmar que hubo un accidente.
+Segundo agente: "Le llamo de Vigía, de la caleta {caleta}. No hemos podido contactar a {nombre} de la embarcación {embarcacion} desde las {hora}. Ya avisamos a la caleta. ¿Usted ha sabido algo de él?". Tono calmado y **nunca** afirmar que hubo un accidente.
 - **Listo cuando:** en M2 suena el celular del contacto "familia" con ese mensaje.
 
 **T-M7 (mañana, solo si M2 está estable):** grabar el **video de respaldo** con Benja antes de las 10:00.
