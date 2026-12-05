@@ -28,6 +28,10 @@ ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "")
 VELUM_API_KEY = os.getenv("VELUM_API_KEY", "")
 VELUM_BASE_URL = os.getenv("VELUM_BASE_URL", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
+LLM_TIMEOUT_S = 8
+
+# Zona horaria para interpretar horas dichas por el pescador ("vuelvo a las 6")
+ZONA_HORARIA = os.getenv("ZONA_HORARIA", "America/Santiago")
 
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 
