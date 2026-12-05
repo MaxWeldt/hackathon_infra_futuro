@@ -28,14 +28,17 @@ LLM_MODEL = os.getenv("LLM_MODEL", "")
 
 FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
 
-# Tiempos de escalamiento (minutos simulados)
-GRACIA_CHECKIN_MIN = 20
-ETA_TOLERANCIA_MIN = 30
-ATRASADO_A_LLAMADA_MIN = 15
-LLAMADA_SIN_RESULTADO_MIN = 10
-ALERTA_A_SAR_MIN = 30
-TICK_SEGUNDOS = 2  # segundos REALES entre ticks del scheduler
-INTERVALO_CHECKIN_MIN_DEFAULT = 120
+# Tiempos de escalamiento, en MINUTOS SIMULADOS (PLAN.md sección 4)
+INTERVALO_CHECKIN_MIN_DEFAULT = 120  # EN_MAR: cada cuánto se pide check-in
+GRACIA_CHECKIN_MIN = 20  # EN_MAR: check-in pedido sin respuesta → ATRASADO
+GRACIA_ETA_MIN = 30  # EN_MAR: eta + esto vencida → ATRASADO
+ATRASADO_A_LLAMADA_MIN = 15  # ATRASADO sin respuesta → LLAMANDO
+ESPERA_RESULTADO_LLAMADA_MIN = 10  # LLAMANDO sin resultado → ALERTA_CALETA
+ALERTA_CALETA_A_SAR_MIN = 30  # ALERTA_CALETA → ALERTA_SAR
+
+# Scheduler
+TICK_SEGUNDOS = 2  # segundos REALES entre ticks
+SCHEDULER_ACTIVO = os.getenv("SCHEDULER_ACTIVO", "true").lower() == "true"
 
 # Umbrales de riesgo PROVISORIOS (calibrables por Capitanía)
 OLA_ROJO_M = 3.0
