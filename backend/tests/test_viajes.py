@@ -311,3 +311,33 @@ def test_simular_silencio_dispara_atrasado_en_el_proximo_tick(viaje_id, reloj_fa
     scheduler.tick()
     assert estado(viaje_id) == Estado.ATRASADO
     assert client.post(f"/api/demo/simular_silencio/{viaje_id}").status_code == 409
+
+
+# ------------------------------------------------------------------ viajes fantasma
+def test_viaje_fantasma_con_checkin_vencido_no_cambia(reloj_falso, llamadas):
+    db.usar_engine("sqlite://")
+    seed(reset=True)  # los viajes del seed son fantasma
+    with Session(db.engine) as s:
+        v = s.get(Viaje, 1)
+        assert v.fantasma
+        v.checkin_pedido_ts = T0 - timedelta(hours=5)
+        v.ultimo_contacto_ts = T0 - timedelta(hours=6)
+        s.add(v)
+        s.commit()
+    reloj_falso.avanzar(24 * 60)  # también vence la ETA
+    for _ in range(3):
+        scheduler.tick()
+    assert estado(1) == Estado.EN_MAR and estado(2) == Estado.EN_MAR
+    assert llamadas == {"whatsapp": [], "llamar": [], "avisar": [], "deriva": []}
+    assert [e.tipo for e in eventos(1)] == ["zarpe", "checkin"]
+
+    r = TestClient(app).get("/api/viajes").json()
+    assert len(r) == 2 and all(v["fantasma"] is True for v in r)  # el mapa los sigue viendo
+
+
+def test_simular_silencio_activa_un_viaje_fantasma(reloj_falso, llamadas):
+    db.usar_engine("sqlite://")
+    seed(reset=True)
+    assert TestClient(app).post("/api/demo/simular_silencio/1").status_code == 200
+    scheduler.tick()
+    assert estado(1) == Estado.ATRASADO and estado(2) == Estado.EN_MAR

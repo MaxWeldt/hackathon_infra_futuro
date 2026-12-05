@@ -33,6 +33,7 @@ def simular_silencio(viaje_id: int):
         ahora = reloj.ahora()
         pedido = ahora - timedelta(minutes=config.GRACIA_CHECKIN_MIN + 1)
         v.checkin_pedido_ts = pedido
+        v.fantasma = False  # el botón activa el escalamiento también en viajes de relleno
         if v.ultimo_contacto_ts is None or v.ultimo_contacto_ts >= pedido:
             v.ultimo_contacto_ts = pedido - timedelta(minutes=1)
         s.add(v)

@@ -27,6 +27,8 @@ EMBARCACIONES = [
 ]
 
 # Viajes EN_MAR (coordenadas mar adentro frente a Talcahuano, nunca en tierra)
+# NOTA PARA BENJA: los viajes de relleno deben ir con fantasma=True (el scheduler los ignora;
+# si no, piden check-in y escalan solos, y con Twilio real llamarían a números de relleno).
 VIAJES = [
     # (indice pescador/embarcación, tripulantes, zona_desc, lat, lon, semaforo, razon)
     (0, 4, "12 millas al oeste de Punta Tumbes", -36.62, -73.33, "amarillo", "Ola máx 2.3 m; ráfagas 24 kn"),
@@ -88,6 +90,7 @@ def seed(reset: bool = False) -> bool:
                 ultimo_contacto_ts=t - timedelta(minutes=30),
                 semaforo=semaforo,
                 semaforo_razon=razon,
+                fantasma=True,  # relleno para el mapa
             )
             s.add(v)
             s.flush()

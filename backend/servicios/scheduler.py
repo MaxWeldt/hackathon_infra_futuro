@@ -83,7 +83,8 @@ def tick() -> None:
     """Un paso del escalamiento. Un error en un viaje no detiene a los demás."""
     with viajes.LOCK, Session(db.engine, expire_on_commit=False) as s:
         ahora = reloj.ahora()
-        for v in s.exec(select(Viaje).where(Viaje.estado.in_(ESTADOS_TICK))).all():
+        q = select(Viaje).where(Viaje.estado.in_(ESTADOS_TICK), Viaje.fantasma == False)  # noqa: E712
+        for v in s.exec(q).all():
             try:
                 _tick_viaje(s, v, ahora)
             except Exception:  # noqa: BLE001
