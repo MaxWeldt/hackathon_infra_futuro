@@ -5,6 +5,7 @@ button { font: inherit; }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 header { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: #111827; border-bottom: 1px solid #1f2937; }
+.marca { font-size: 32px; font-weight: 800; color: #4aa3ff; }
 .reloj { font-size: 48px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .conteo { display: flex; flex-wrap: wrap; gap: 10px; }
 .chip { border: 2px solid; border-radius: 999px; padding: 4px 14px; font-size: 18px; }

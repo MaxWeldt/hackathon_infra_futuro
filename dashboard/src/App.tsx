@@ -71,6 +71,7 @@ export default function App() {
   return (
     <div className="app">
       <header>
+        <div className="marca">Pirigüín</div>
         <div className="reloj">{reloj ? api.hora(reloj.ahora, true) : '--:--:--'}</div>
         <div className="conteo">
           {conteo.map(([s, n]) => (
