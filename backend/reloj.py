@@ -8,7 +8,6 @@ _inicio_real = time.time()
 
 
 def ahora() -> datetime:
-    """Única fuente de 'ahora' en el backend."""
     return _inicio_sim + timedelta(
         seconds=(time.time() - _inicio_real) * config.DEMO_SPEED
     )

@@ -1,3 +1,4 @@
+# DUEÑO: Benja — reemplazar mock por implementación real sin cambiar la firma
 """Textos del bot (Benja): cortos, chilenos, de 'usted', aptos para voz. Placeholders."""
 
 

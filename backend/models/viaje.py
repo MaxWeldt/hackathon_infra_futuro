@@ -34,3 +34,8 @@ class Viaje(SQLModel, table=True):
     ultimo_contacto_ts: datetime | None = None
     semaforo: str | None = None
     semaforo_razon: str | None = None
+    # Extras para el motor de escalamiento (T-L3/T-L4)
+    checkin_pedido_ts: datetime | None = None
+    llamada_id: str | None = None
+    deriva_json: str | None = None  # JSON serializado como texto (contrato 8.4)
+    estado_desde_ts: datetime | None = None  # cuándo entró al estado actual (scheduler)

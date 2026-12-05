@@ -1,4 +1,6 @@
+# DUEÑO: Lucas — configuración central (cargada desde .env)
 import os
+from pathlib import Path
 
 from dotenv import load_dotenv
 
@@ -6,6 +8,9 @@ load_dotenv()
 
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
 DEMO_SPEED = float(os.getenv("DEMO_SPEED", "60"))
+DATABASE_URL = os.getenv(
+    "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'vigia.db').as_posix()}"
+)
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
 
 TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
@@ -21,13 +26,19 @@ VELUM_API_KEY = os.getenv("VELUM_API_KEY", "")
 VELUM_BASE_URL = os.getenv("VELUM_BASE_URL", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 
-# Tiempos de escalamiento (minutos simulados)
-GRACIA_CHECKIN_MIN = 20
-ETA_TOLERANCIA_MIN = 30
-ATRASADO_A_LLAMADA_MIN = 15
-LLAMADA_SIN_RESULTADO_MIN = 10
-ALERTA_A_SAR_MIN = 30
-TICK_SEGUNDOS = 2
+FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
+
+# Tiempos de escalamiento, en MINUTOS SIMULADOS (PLAN.md sección 4)
+INTERVALO_CHECKIN_MIN_DEFAULT = 120  # EN_MAR: cada cuánto se pide check-in
+GRACIA_CHECKIN_MIN = 20  # EN_MAR: check-in pedido sin respuesta → ATRASADO
+GRACIA_ETA_MIN = 30  # EN_MAR: eta + esto vencida → ATRASADO
+ATRASADO_A_LLAMADA_MIN = 15  # ATRASADO sin respuesta → LLAMANDO
+ESPERA_RESULTADO_LLAMADA_MIN = 10  # LLAMANDO sin resultado → ALERTA_CALETA
+ALERTA_CALETA_A_SAR_MIN = 30  # ALERTA_CALETA → ALERTA_SAR
+
+# Scheduler
+TICK_SEGUNDOS = 2  # segundos REALES entre ticks
+SCHEDULER_ACTIVO = os.getenv("SCHEDULER_ACTIVO", "true").lower() == "true"
 
 # Umbrales de riesgo PROVISORIOS (calibrables por Capitanía)
 OLA_ROJO_M = 3.0
@@ -37,3 +48,14 @@ RAFAGA_AMARILLO_KN = 20
 
 # Lista blanca: fuera de ella no se envía nada (formato E.164, ej. "+569XXXXXXXX")
 NUMEROS_PERMITIDOS: set[str] = set()
+
+# Alias con el nombre usado en el prompt de T-L1 (mismo set, no duplicar)
+TELEFONOS_PERMITIDOS = NUMEROS_PERMITIDOS
+
+# Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).
+# PLACEHOLDERS: validar con IAMSAR / OpenDrift Leeway (Rafa).
+LEEWAY_ALPHA = {
+    "persona": 0.011,
+    "bote_volcado": 0.020,
+    "bote": 0.035,
+}
