@@ -57,11 +57,19 @@ RAFAGA_ROJO_KN = 30
 OLA_AMARILLO_M = 2.0
 RAFAGA_AMARILLO_KN = 20
 
-# Lista blanca: fuera de ella no se envía nada (formato E.164, ej. "+569XXXXXXXX")
-NUMEROS_PERMITIDOS: set[str] = set()
+def normalizar_telefono(tel: str | None) -> str:
+    """'whatsapp:+56 9 1234 5678' → '+56912345678' (E.164, sin prefijo ni espacios)."""
+    t = (tel or "").strip()
+    if t.lower().startswith("whatsapp:"):
+        t = t[len("whatsapp:"):]
+    return "".join(c for c in t if c.isdigit() or c == "+")
 
-# Alias con el nombre usado en el prompt de T-L1 (mismo set, no duplicar)
-TELEFONOS_PERMITIDOS = NUMEROS_PERMITIDOS
+
+# Lista blanca: fuera de ella no se envía nada (E.164). En .env: TELEFONOS_PERMITIDOS=+569...,+569...
+TELEFONOS_PERMITIDOS: list[str] = [
+    n for n in (normalizar_telefono(x) for x in os.getenv("TELEFONOS_PERMITIDOS", "").split(",")) if n
+]
+NUMEROS_PERMITIDOS: set[str] = set(TELEFONOS_PERMITIDOS)  # alias (set) para chequear con `in`
 
 # Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).
 # PLACEHOLDERS: validar con IAMSAR / OpenDrift Leeway (Rafa).

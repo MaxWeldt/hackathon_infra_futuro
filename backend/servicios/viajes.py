@@ -134,6 +134,28 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         _accion(s, v, "bienvenida", notificaciones.enviar_whatsapp, tel, texto)
 
 
+def obtener_contactos(viaje_id: int) -> list[dict]:
+    """Contactos de emergencia del pescador del viaje: [{"nombre", "telefono" (E.164), "relacion"}].
+
+    Incluye al sindicato (relacion="sindicato") si TELEFONO_SINDICATO está configurado.
+    Sin duplicados por teléfono. NO filtra por la lista blanca: eso lo hace notificaciones al enviar.
+    """
+    with sesion() as s:
+        v = s.get(Viaje, viaje_id)
+        pescador = s.get(Pescador, v.pescador_id) if v else None
+        crudos = list(pescador.contactos_emergencia or []) if pescador else []
+    contactos, vistos = [], set()
+    for c in crudos:
+        tel = config.normalizar_telefono(c.get("telefono"))
+        if tel and tel not in vistos:
+            vistos.add(tel)
+            contactos.append({"nombre": c.get("nombre") or "", "telefono": tel, "relacion": c.get("relacion") or ""})
+    sindicato = config.normalizar_telefono(config.TELEFONO_SINDICATO)
+    if sindicato and sindicato not in vistos:
+        contactos.append({"nombre": "Sindicato", "telefono": sindicato, "relacion": "sindicato"})
+    return contactos
+
+
 def sar_url_de(viaje_id: int) -> str:
     return f"{config.PUBLIC_BASE_URL.rstrip('/')}/sar/{viaje_id}"
 
