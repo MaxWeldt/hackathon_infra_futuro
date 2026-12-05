@@ -9,10 +9,12 @@ def test_health():
     assert client.get("/health").json() == {"ok": True}
 
 
-def test_riesgo_mock():
+def test_riesgo_router():
+    """Solo el cableado del router (el servicio real lo prueba test_riesgo.py de Rafa)."""
     r = client.get("/api/riesgo", params={"lat": -36.62, "lon": -73.33,
                                          "desde": "2026-12-05T08:00:00", "hasta": "2026-12-05T14:00:00"})
-    assert r.status_code == 200 and len(r.json()["serie"]) == 6
+    assert r.status_code == 200
+    assert {"semaforo", "razon", "max_ola_m", "max_rafaga_kn", "hora_peor", "serie"} <= r.json().keys()
 
 
 def test_deriva_mock():

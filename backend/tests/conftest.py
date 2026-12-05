@@ -1,3 +1,7 @@
+from datetime import timedelta
+
+import pytest
+
 from backend import config, db
 
 # En tests el scheduler no corre solo: los tests llaman a tick() a mano.
@@ -5,3 +9,35 @@ config.SCHEDULER_ACTIVO = False
 # Nunca tocar la DB real del PC: por defecto, DB en memoria.
 db.usar_engine("sqlite://")
 db.init_db()
+
+# Tests de los dueños de cada servicio: usan la implementación real.
+_REALES = {"test_riesgo", "test_deriva", "test_notificaciones"}
+
+
+def riesgo_falso(lat, lon, desde, hasta, **kwargs):
+    """Contrato 8.3, sin red."""
+    serie = [{"ts": (desde + timedelta(hours=i)).isoformat(), "ola_m": 1.5, "viento_kn": 12, "rafaga_kn": 18}
+             for i in range(6)]
+    return {"semaforo": "amarillo", "razon": "Ola máx 2.3 m; ráfagas 24 kn", "max_ola_m": 2.3,
+            "max_rafaga_kn": 24, "hora_peor": "11:00", "serie": serie}
+
+
+def deriva_falsa(lat, lon, t0, horas=[1, 3, 6], objeto="bote_volcado", n=2000, **kwargs):
+    """Contrato 8.4, sin red ni Monte Carlo."""
+    def cuadrado(la, lo, d):
+        return [[la + d, lo - d], [la + d, lo + d], [la - d, lo + d], [la - d, lo - d]]
+
+    return {"t0": t0.isoformat(), "resultados": [
+        {"horas": h, "centro": [lat + 0.005 * h, lon], "poligono_50": cuadrado(lat + 0.005 * h, lon, 0.01 * h),
+         "poligono_90": cuadrado(lat + 0.005 * h, lon, 0.02 * h)} for h in horas]}
+
+
+@pytest.fixture(autouse=True)
+def _servicios_externos_falsos(request, monkeypatch):
+    """Los tests del núcleo no dependen de Open-Meteo ni de la red (rápidos y deterministas)."""
+    if request.module.__name__.rsplit(".", 1)[-1] in _REALES:
+        return
+    from backend.servicios import deriva, riesgo
+
+    monkeypatch.setattr(riesgo, "evaluar", riesgo_falso)
+    monkeypatch.setattr(deriva, "simular", deriva_falsa)
