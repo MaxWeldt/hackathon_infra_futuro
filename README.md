@@ -17,3 +17,29 @@ del sandbox de Twilio en `https://<ngrok>/webhooks/whatsapp`.
 
 ## Ramas
 Todo va a `dev` (ramas `feat/…`, `fix/…`, `docs/…`); `main` solo la versión final.
+
+## Setup en Windows (PowerShell)
+
+```powershell
+python -m venv .venv; .\.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+copy .env.example .env
+uvicorn backend.main:app --reload --port 8000
+```
+
+Tests: `pytest backend/tests`
+
+## Flujo de ramas (detalle)
+
+- Partir siempre de `dev`: `git checkout dev && git pull origin dev && git checkout -b feat/<tarea>`.
+- Prefijos: `feat/…` (funcionalidades), `fix/…` (arreglos), `docs/…` (documentos). Todas se integran a `dev`:
+  `git checkout dev && git pull origin dev && git merge feat/<tarea> && git push origin dev`.
+- **Nunca** commit/push directo a `main`. `main` = release final: el merge `dev → main` lo hace Lucas a las 12:30.
+- Sin force push. `.env` jamás al repo.
+
+## Mocks
+
+Todos los servicios de `backend/servicios/` tienen la firma final (docs/PLAN.md §3) con un mock que devuelve datos válidos
+según los contratos (docs/context.md §8). Cada archivo dice su dueño arriba: reemplazar el mock **sin cambiar la firma**.
+
+Plan completo: [docs/PLAN.md](docs/PLAN.md)

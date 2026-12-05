@@ -1,3 +1,4 @@
+# DUEÑO: Lucas — configuración central (cargada desde .env)
 import os
 
 from dotenv import load_dotenv
@@ -21,13 +22,16 @@ VELUM_API_KEY = os.getenv("VELUM_API_KEY", "")
 VELUM_BASE_URL = os.getenv("VELUM_BASE_URL", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 
+FIRECRAWL_API_KEY = os.getenv("FIRECRAWL_API_KEY", "")
+
 # Tiempos de escalamiento (minutos simulados)
 GRACIA_CHECKIN_MIN = 20
 ETA_TOLERANCIA_MIN = 30
 ATRASADO_A_LLAMADA_MIN = 15
 LLAMADA_SIN_RESULTADO_MIN = 10
 ALERTA_A_SAR_MIN = 30
-TICK_SEGUNDOS = 2
+TICK_SEGUNDOS = 2  # segundos REALES entre ticks del scheduler
+INTERVALO_CHECKIN_MIN_DEFAULT = 120
 
 # Umbrales de riesgo PROVISORIOS (calibrables por Capitanía)
 OLA_ROJO_M = 3.0
@@ -37,3 +41,14 @@ RAFAGA_AMARILLO_KN = 20
 
 # Lista blanca: fuera de ella no se envía nada (formato E.164, ej. "+569XXXXXXXX")
 NUMEROS_PERMITIDOS: set[str] = set()
+
+# Alias con el nombre usado en el prompt de T-L1 (mismo set, no duplicar)
+TELEFONOS_PERMITIDOS = NUMEROS_PERMITIDOS
+
+# Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).
+# PLACEHOLDERS: validar con IAMSAR / OpenDrift Leeway (Rafa).
+LEEWAY_ALPHA = {
+    "persona": 0.011,
+    "bote_volcado": 0.020,
+    "bote": 0.035,
+}

@@ -1,19 +1,17 @@
-import logging
-
-log = logging.getLogger(__name__)
+# DUEÑO: Max — reemplazar mock por implementación real sin cambiar la firma
 
 
 def enviar_whatsapp(to_e164: str, texto: str, audio_url: str | None = None) -> None:
-    # MOCK (Max)
-    log.info("WA -> %s: %s (audio=%s)", to_e164, texto, audio_url)
+    # MOCK: solo print
+    print(f"[MOCK WA] -> {to_e164}: {texto} (audio={audio_url})")
 
 
 def llamar(to_e164: str, modo: str, variables: dict) -> str:
-    # MOCK (Max): modo = "pescador" | "familia"
-    log.info("LLAMADA %s -> %s %s", modo, to_e164, variables)
+    # MOCK: modo = "pescador" | "familia" → id de llamada
+    print(f"[MOCK LLAMADA] {modo} -> {to_e164} {variables}")
     return "mock-call-id"
 
 
 def avisar_contactos(viaje_id: int, texto: str, llamar_tambien: bool = False) -> None:
-    # MOCK (Max)
-    log.info("AVISAR contactos viaje=%s llamar=%s: %s", viaje_id, llamar_tambien, texto)
+    # MOCK: solo print
+    print(f"[MOCK AVISAR] viaje={viaje_id} llamar={llamar_tambien}: {texto}")

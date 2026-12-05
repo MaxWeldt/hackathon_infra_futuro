@@ -1,3 +1,4 @@
+# DUEÑO: Max — reemplazar mock por implementación real sin cambiar la firma
 from backend import config
 
 

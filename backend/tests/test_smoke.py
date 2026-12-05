@@ -1,0 +1,25 @@
+from fastapi.testclient import TestClient
+
+from backend.main import app
+
+client = TestClient(app)
+
+
+def test_health():
+    assert client.get("/health").json() == {"ok": True}
+
+
+def test_riesgo_mock():
+    r = client.get("/api/riesgo", params={"lat": -36.62, "lon": -73.33,
+                                         "desde": "2026-12-05T08:00:00", "hasta": "2026-12-05T14:00:00"})
+    assert r.status_code == 200 and len(r.json()["serie"]) == 6
+
+
+def test_deriva_mock():
+    r = client.post("/api/deriva", json={"lat": -36.62, "lon": -73.33, "t0": "2026-12-05T08:00:00"})
+    assert r.status_code == 200 and len(r.json()["resultados"]) == 3
+
+
+def test_whatsapp_twiml():
+    r = client.post("/webhooks/whatsapp", data={"From": "whatsapp:+56900000000", "Body": "hola"})
+    assert "Recibido: hola" in r.text

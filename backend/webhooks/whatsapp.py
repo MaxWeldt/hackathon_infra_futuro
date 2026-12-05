@@ -1,7 +1,9 @@
+# DUEÑO: Lucas — T-L2 completa el flujo real
 import logging
 
 from fastapi import APIRouter, Form
 from fastapi.responses import Response
+from xml.sax.saxutils import escape
 
 router = APIRouter(prefix="/webhooks")
 log = logging.getLogger(__name__)
@@ -18,6 +20,6 @@ async def whatsapp(
     Longitude: float | None = Form(None),
     MessageSid: str = Form(""),
 ):
-    log.info("WA de %s: %r media=%s %s", From, Body, NumMedia, MediaUrl0)
-    twiml = f"<Response><Message>Recibido: {Body}</Message></Response>"
+    print(f"[WA] de={From} body={Body!r} media={NumMedia} {MediaUrl0} {MediaContentType0} pos=({Latitude},{Longitude}) sid={MessageSid}")
+    twiml = f"<Response><Message>Recibido: {escape(Body)}</Message></Response>"
     return Response(content=twiml, media_type="application/xml")

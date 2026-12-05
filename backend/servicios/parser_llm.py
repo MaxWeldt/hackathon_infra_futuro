@@ -1,3 +1,4 @@
+# DUEÑO: Lucas — reemplazar mock por implementación real sin cambiar la firma
 def parsear(texto: str, caleta: dict) -> dict:
     # MOCK (Lucas): contrato 8.2
     return {
