@@ -48,7 +48,7 @@ export interface ViajeDetalle extends Viaje {
   eventos: Evento[]
   riesgo: { semaforo: string | null; razon: string | null }
 }
-// modo/piloto: el backend los expone en /api/reloj (y /api/demo/preflight) cuando está el piloto en vivo
+// modo: 'demo' | 'piloto' (backend config.MODO, en /api/reloj)
 export interface Reloj { ahora: string; demo_speed: number; modo?: string; piloto?: boolean }
 
 // GET /api/riesgo (contrato 8.3). La serie trae horas locales sin zona.
@@ -102,8 +102,6 @@ export const getSar = (id: number) => (USE_MOCK ? mock.getSar(id) : req<Sar>('GE
 export const getRiesgo = (lat: number, lon: number, desde: string, hasta: string) =>
   USE_MOCK ? mock.getRiesgo() : req<Riesgo>('GET', `/api/riesgo?lat=${lat}&lon=${lon}&desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`)
 export const getReloj = () => (USE_MOCK ? mock.getReloj() : req<Reloj>('GET', '/api/reloj'))
-/** Preflight (una vez al cargar): por si el modo piloto solo viene ahí. Falla en silencio. */
-export const getPreflight = () => (USE_MOCK ? Promise.resolve({}) : req<{ modo?: string; piloto?: boolean }>('GET', '/api/demo/preflight'))
 export const esPiloto = (x: { modo?: string; piloto?: boolean } | null | undefined) =>
   !!x && (x.piloto === true || x.modo?.toLowerCase() === 'piloto') || new URLSearchParams(location.search).has('piloto')
 export const postReset = () => (USE_MOCK ? mock.reset() : req('POST', '/api/demo/reset'))

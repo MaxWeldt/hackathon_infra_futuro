@@ -80,7 +80,6 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [detalle, setDetalle] = useState<ViajeDetalle | null>(null)
   const [offline, setOffline] = useState(false)
   const [demo, setDemo] = useState(false)
-  const [pilotoPre, setPilotoPre] = useState(false)
   const [cerradas, setCerradas] = useState<string[]>([]) // franjas verdes cerradas con ✕ ("id|ts")
   const [derivas, setDerivas] = useState<Record<number, Deriva>>({}) // última zona vista en alerta (para desvanecerla al resolver)
   const [msg, setMsg] = useState('')
@@ -130,7 +129,6 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   }, [refrescar])
 
   useEffect(() => {
-    api.getPreflight().then((p) => setPilotoPre(api.esPiloto(p))).catch(() => {})
     const k = (e: KeyboardEvent) => e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && setDemo((x) => !x)
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
@@ -163,7 +161,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const sel = detalle?.id === selId ? detalle : null
   const alertas = viajes.filter(enAlerta)
   // piloto en vivo: sin botones de demo y con la hora real
-  const piloto = pilotoPre || api.esPiloto(reloj)
+  const piloto = api.esPiloto(reloj)
   // ponytail: etiquetas arriba/abajo alternadas por longitud para que botes vecinos no se tapen; colisión real si hay >10 botes juntos
   const lado = new Map([...viajes].sort((a, b) => (a.ultima_lon ?? a.zona_lon) - (b.ultima_lon ?? b.zona_lon)).map((v, i) => [v.id, i % 2 === 0]))
   const resueltas = viajes.filter((v) => {
