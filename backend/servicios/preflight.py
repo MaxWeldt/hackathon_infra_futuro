@@ -185,7 +185,7 @@ def check_llamadas() -> dict:
 
 
 def check_aviso_botes() -> dict:
-    """Aviso a botes cercanos (ALERTA_SAR): solo mensaje, solo lista blanca, nunca en piloto. No bloquea."""
+    """Aviso a botes cercanos (al entrar a ALERTA_CALETA): solo mensaje, solo lista blanca, nunca en piloto. No bloquea."""
     nombre = "Aviso a botes cercanos"
     if config.MODO_PILOTO:
         extra = " (el .env pide true: se ignora)" if config.AVISO_BOTES_CERCANOS_PEDIDO else ""
@@ -193,7 +193,8 @@ def check_aviso_botes() -> dict:
                       bloqueante=False)
     if not config.AVISO_BOTES_CERCANOS:
         return _check(nombre, OK, "Desactivado (AVISO_BOTES_CERCANOS=false)", bloqueante=False)
-    detalle = (f"ACTIVO · al pasar a ALERTA_SAR, mensaje por {config.CANAL} (sin llamadas) a viajes activos a "
+    detalle = (f"ACTIVO · al entrar a ALERTA_CALETA (una vez por alerta), mensaje por {config.CANAL} (sin llamadas) "
+               f"a viajes activos a "
                f"≤ {config.RADIO_AVISO_BOTES_MN:g} mn de la última posición, solo TELEFONOS_PERMITIDOS "
                f"({len(config.TELEFONOS_PERMITIDOS)}); los viajes fantasma nunca reciben mensajes")
     if not config.TELEFONOS_PERMITIDOS:

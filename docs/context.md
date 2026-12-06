@@ -106,7 +106,8 @@ Fuentes:
 - Paquete SAR en PDF.
 - Múltiples caletas o multi-tenant.
 
-**Aviso a botes cercanos.** Al pasar a ALERTA_SAR, si `AVISO_BOTES_CERCANOS=true`, se manda un MENSAJE
+**Aviso a botes cercanos.** Al entrar a ALERTA_CALETA (por silencio o por una emergencia declarada por
+mensaje), UNA vez por episodio de alerta (hasta que se resuelva), si `AVISO_BOTES_CERCANOS=true`, se manda un MENSAJE
 (nunca una llamada) por el canal activo (Telegram o WhatsApp) a los pescadores con viaje activo (EN_MAR,
 ATRASADO o LLAMANDO) a ≤ `RADIO_AVISO_BOTES_MN` millas náuticas (10 por defecto) de la última posición de la
 embarcación en alerta (o de su zona declarada si nunca mandó ubicación), y solo si su número está en

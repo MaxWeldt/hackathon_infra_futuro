@@ -133,7 +133,7 @@ if MODO_PILOTO:
     GRACIA_ETA_MIN = 60
     TELEFONO_SINDICATO = PILOTO_CONTACTOS[0] if PILOTO_CONTACTOS else ""
 
-# ---- Aviso a botes cercanos (al pasar a ALERTA_SAR) -------------------------------------------------
+# ---- Aviso a botes cercanos (al entrar a ALERTA_CALETA, una vez por episodio) ----------------------
 # Solo MENSAJE (nunca llamada), por el canal activo, a pescadores con viaje activo a ≤ RADIO_AVISO_BOTES_MN
 # millas náuticas de la última posición de la embarcación en alerta y que estén en TELEFONOS_PERMITIDOS.
 # Los viajes fantasma se listan (mapa) pero nunca reciben mensajes. En MODO_PILOTO queda SIEMPRE apagado
