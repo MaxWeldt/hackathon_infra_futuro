@@ -152,6 +152,8 @@ def test_elevenlabs_detecta_cada_problema(pf, monkeypatch, numeros, agentes, esp
 
 # ------------------------------------------------------------------ aviso a botes cercanos (no bloquea)
 def test_aviso_botes_visible_en_preflight(pf, monkeypatch):
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", False)  # no depender del .env local
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS_PEDIDO", False)
     c, = [c for c in preflight.preflight()["checks"] if c["check"] == "Aviso a botes cercanos"]
     assert "AVISO_BOTES_CERCANOS=false" in c["detalle"] and not c["bloqueante"]
     monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
