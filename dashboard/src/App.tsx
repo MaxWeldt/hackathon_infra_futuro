@@ -207,30 +207,33 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
 
       <main>
         <div className="mapa-wrap">
-          {/* Franja de alertas a todo el ancho: rojas arriba (prioridad), verdes de resolución debajo */}
+          <div className="mapa-area">
+          {/* Avisos flotantes sobre el mapa: alertas primero (prioridad), resoluciones debajo */}
           {(alertas.length > 0 || resueltas.length > 0) && (
-            <div className="franjas">
+            <div className="avisos" aria-live="polite">
               {alertas.map((v) => (
-                <button key={v.id} className={`franja franja-roja ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
-                  <Icono nombre="alerta" size={22} className="franja-icono" />
-                  <b>{ESTILO[v.estado].label} · {nombre(v)}</b>
-                  <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
-                  <span className="franja-accion">Ver detalle</span>
-                </button>
+                <div key={v.id} className={`aviso aviso-alerta ${v.id === selId ? 'sel' : ''}`} role="alert">
+                  <span className="aviso-globo"><Icono nombre="globoAlerta" size={26} /></span>
+                  <div className="aviso-texto">
+                    <b className="aviso-titulo">{ESTILO[v.estado].label}</b>
+                    <span>{nombre(v)} · sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                  </div>
+                  <button className="btn btn-alerta btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
+                </div>
               ))}
               {resueltas.map((v) => (
-                <div key={`r${v.id}`} className="franja franja-verde" role="status">
-                  <button className="franja-texto" onClick={() => setSelId(v.id)}>
-                    <Icono nombre="ok" size={22} className="franja-icono" />
-                    <b>Alerta resuelta · {nombre(v)} a salvo</b>
-                    <span>{v.alerta_resuelta!.motivo}</span>
-                  </button>
-                  <button className="franja-cerrar" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}><Icono nombre="cerrar" /></button>
+                <div key={`r${v.id}`} className="aviso aviso-ok" role="status">
+                  <span className="aviso-globo"><Icono nombre="globoOk" size={26} /></span>
+                  <div className="aviso-texto">
+                    <b className="aviso-titulo">Alerta resuelta</b>
+                    <span>{nombre(v)} a salvo · {v.alerta_resuelta!.motivo}</span>
+                  </div>
+                  <button className="btn btn-sec btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
+                  <button className="btn-icono" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}><Icono nombre="cerrar" /></button>
                 </div>
               ))}
             </div>
           )}
-          <div className="mapa-area">
           <MapContainer center={inicio.centro} zoom={inicio.zoom} minZoom={ZOOM_MIN} maxBounds={LIMITES} maxBoundsViscosity={1} className="mapa">
             <Vuelo activo={volar} />
             <Redimensionar />

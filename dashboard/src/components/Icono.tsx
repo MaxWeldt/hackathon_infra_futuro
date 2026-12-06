@@ -1,8 +1,8 @@
 // Íconos de la consola: trazos propios, 24×24, mismo grosor (1.75) y puntas redondas.
 // ponytail: un puñado de íconos dibujados a mano; si pasan de ~20, evaluar una librería con el equipo.
 const TRAZOS = {
-  alerta: <><path d="M12 3.5 2.8 19.5h18.4L12 3.5Z" /><path d="M12 10v4" /><path d="M12 17.2v.1" /></>,
-  ok: <><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.7 2.7L16 9.7" /></>,
+  globoAlerta: <><path d="M4.5 4h15A1.5 1.5 0 0 1 21 5.5v10a1.5 1.5 0 0 1-1.5 1.5H11l-5 4v-4H4.5A1.5 1.5 0 0 1 3 15.5v-10A1.5 1.5 0 0 1 4.5 4Z" /><path d="M12 7.8v4.4" /><path d="M12 14.6v.1" /></>,
+  globoOk: <><path d="M4.5 4h15A1.5 1.5 0 0 1 21 5.5v10a1.5 1.5 0 0 1-1.5 1.5H11l-5 4v-4H4.5A1.5 1.5 0 0 1 3 15.5v-10A1.5 1.5 0 0 1 4.5 4Z" /><path d="m8.5 10.6 2.4 2.4 4.6-4.6" /></>,
   cerrar: <><path d="M6 6l12 12" /><path d="M18 6 6 18" /></>,
   viento: <><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5" /><path d="M3 12h16a2.5 2.5 0 1 1-2.5 2.5" /><path d="M3 16h7" /></>,
   corriente: <><path d="M2.5 8c2 0 2-1.5 4-1.5S8.5 8 10.5 8s2-1.5 4-1.5S16.5 8 18.5 8s2-1.5 3-1.5" /><path d="M2.5 13c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5" /><path d="M2.5 18c2 0 2-1.5 4-1.5s2 1.5 4 1.5 2-1.5 4-1.5 2 1.5 4 1.5 2-1.5 3-1.5" /></>,

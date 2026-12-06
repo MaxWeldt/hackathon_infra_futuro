@@ -1,0 +1,15 @@
+/* Fuentes de la consola, autohospedadas (WOFF2 de Google Fonts, licencia OFL).
+   Arvo ≈ Rockwell (slab geométrica) para la interfaz; Cinzel ≈ Copperplate (mayúsculas grabadas) para los avisos.
+   Rockwell y Copperplate originales son comerciales: no se pueden incluir en el build. */
+@font-face {
+  font-family: "Arvo"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("./assets/fonts/arvo-400-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Arvo"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("./assets/fonts/arvo-700-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Cinzel"; font-style: normal; font-weight: 400 900; font-display: swap;
+  src: url("./assets/fonts/cinzel-latin.woff2") format("woff2");
+}
