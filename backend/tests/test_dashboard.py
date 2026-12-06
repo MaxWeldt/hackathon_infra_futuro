@@ -60,6 +60,7 @@ def test_sin_dist_la_api_funciona_y_el_preflight_avisa(tmp_path, monkeypatch):
     seed(reset=True)
     c = TestClient(app)
     assert c.get("/").status_code == 404
+    assert c.get("/assets/index-abc123.js").status_code == 404
     assert c.get("/api/viajes").status_code == 200
     chk = preflight.check_dashboard()
     assert chk["estado"] == "⚠️" and not chk["bloqueante"]

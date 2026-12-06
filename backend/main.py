@@ -66,8 +66,21 @@ def health():
 # Va AL FINAL: las rutas de la API, webhooks, /static, /docs y /health se registran antes y tienen prioridad.
 RUTAS_BACKEND = ("api", "webhooks", "static", "docs", "redoc", "openapi.json", "health")
 
-if (config.DASHBOARD_DIST / "assets").is_dir():
-    app.mount("/assets", StaticFiles(directory=config.DASHBOARD_DIST / "assets"), name="dashboard-assets")
+_ASSETS: dict[str, StaticFiles] = {}
+
+
+async def _assets_dashboard(scope, receive, send):
+    """/assets desde dashboard/dist/assets, resuelto en cada pedido (un build hecho con el backend andando
+    se sirve sin reiniciar). Sin build → 404."""
+    carpeta = config.DASHBOARD_DIST / "assets"
+    if not carpeta.is_dir():
+        await JSONResponse({"detail": "Not Found"}, status_code=404)(scope, receive, send)
+        return
+    estaticos = _ASSETS.get(str(carpeta)) or _ASSETS.setdefault(str(carpeta), StaticFiles(directory=carpeta))
+    await estaticos(scope, receive, send)
+
+
+app.mount("/assets", _assets_dashboard, name="dashboard-assets")
 
 
 @app.get("/", include_in_schema=False)

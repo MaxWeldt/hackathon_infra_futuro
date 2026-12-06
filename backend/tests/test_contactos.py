@@ -60,3 +60,21 @@ def test_telefonos_permitidos_desde_env(monkeypatch):
         monkeypatch.delenv("WHATSAPP_DESTINO_DEMO", raising=False)
         importlib.reload(config)
         config.SCHEDULER_ACTIVO = False  # reload lo restablece desde .env; en tests va apagado
+
+
+def test_seed_pescador_de_la_demo_en_vivo():
+    """Celular real de la demo: caleta Tumbes, bote "Doña Rosa", esposa como contacto, sin viaje sembrado."""
+    from sqlmodel import Session, select
+
+    from backend.models import Caleta, Embarcacion, Pescador, Viaje
+    from backend.seed import seed
+
+    db.usar_engine("sqlite://")
+    seed(reset=True)
+    with Session(db.engine) as s:
+        p = s.exec(select(Pescador).where(Pescador.telefono_e164 == "+56942165088")).one()
+        assert s.get(Caleta, p.caleta_id).nombre == "Caleta Tumbes"
+        (emb,) = s.exec(select(Embarcacion).where(Embarcacion.armador_id == p.id)).all()
+        assert emb.nombre == "Doña Rosa"
+        assert p.contactos_emergencia == [{"nombre": "Rosa Contreras", "telefono": "+56991280178", "relacion": "esposa"}]
+        assert s.exec(select(Viaje).where(Viaje.pescador_id == p.id)).all() == []  # zarpa en vivo

@@ -1,5 +1,7 @@
 # TEMPORAL — Benja lo reemplaza (mantener la firma seed(reset: bool))
-"""Datos de demo: 8 caletas (principal: Tumbes, Talcahuano), 4 pescadores, 4 embarcaciones, 2 viajes EN_MAR.
+"""Datos de demo: 8 caletas (principal: Tumbes, Talcahuano), 5 pescadores, 5 embarcaciones, 2 viajes EN_MAR.
+
+El 5.º es el PESCADOR DE LA DEMO EN VIVO (celular real del sandbox): sin viaje sembrado, zarpa durante la demo.
 
 Uso: python -m backend.seed  (resetea la DB)
 """
@@ -24,11 +26,14 @@ CALETAS = [
 ]
 CALETA = CALETAS[0]  # compatibilidad
 
+# (nombre, teléfono, contacto, relación, teléfono del contacto | None → +5690000001N de relleno)
 PESCADORES = [
-    ("Juan Pérez", "+56900000001", "María Pérez", "esposa"),
-    ("Pedro Soto", "+56900000002", "Ana Soto", "hija"),
-    ("Luis Muñoz", "+56900000003", "Rosa Muñoz", "madre"),
-    ("Carlos Rojas", "+56900000004", "Elena Rojas", "esposa"),
+    ("Juan Pérez", "+56900000001", "María Pérez", "esposa", None),
+    ("Pedro Soto", "+56900000002", "Ana Soto", "hija", None),
+    ("Luis Muñoz", "+56900000003", "Rosa Muñoz", "madre", None),
+    ("Carlos Rojas", "+56900000004", "Elena Rojas", "esposa", None),
+    # Demo en vivo: celular real (WHATSAPP_DESTINO_DEMO) y contacto real (debe estar en TELEFONOS_PERMITIDOS)
+    ("José Contreras", "+56942165088", "Rosa Contreras", "esposa", "+56991280178"),
 ]
 
 EMBARCACIONES = [
@@ -36,6 +41,7 @@ EMBARCACIONES = [
     ("Santa Rosa", "TAL-2345", 8.0, "blanco"),
     ("Esperanza II", "TAL-3456", 11.0, "rojo"),
     ("El Tumbino", "TAL-4567", 7.5, "verde"),
+    ("Doña Rosa", "TAL-5678", 8.5, "amarillo"),
 ]
 
 # Viajes EN_MAR (coordenadas mar adentro frente a Talcahuano, nunca en tierra)
@@ -67,13 +73,13 @@ def seed(reset: bool = False, ahora: datetime | None = None) -> bool:
         caleta = caletas[0]  # Tumbes
 
         pescadores = []
-        for i, (nombre, tel, contacto, relacion) in enumerate(PESCADORES):
+        for i, (nombre, tel, contacto, relacion, tel_contacto) in enumerate(PESCADORES):
             p = Pescador(
                 nombre=nombre,
                 telefono_e164=tel,
                 caleta_id=caleta.id,
                 contactos_emergencia=[
-                    {"nombre": contacto, "telefono": f"+5690000001{i + 1}", "relacion": relacion}
+                    {"nombre": contacto, "telefono": tel_contacto or f"+5690000001{i + 1}", "relacion": relacion}
                 ],
             )
             s.add(p)
