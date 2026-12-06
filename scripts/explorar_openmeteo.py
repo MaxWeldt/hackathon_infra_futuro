@@ -2,7 +2,8 @@
 T-R1 · Exploración de Open-Meteo frente a Talcahuano.
 
 Uso (desde la raíz del repo):
-    python scripts/explorar_openmeteo.py
+    python scripts/explorar_openmeteo.py           # Tumbes (4 puntos al oeste)
+    python scripts/explorar_openmeteo.py tongoy    # Tongoy (3 puntos al oeste/noroeste de la bahía)
 
 - Pide Marine API (oleaje, corrientes, marea) y Forecast API (viento en nudos)
   para 4 puntos en línea recta al oeste de Caleta Tumbes.
@@ -36,6 +37,23 @@ PUNTOS = {
     "oeste_5mn": punto_al_oeste(5),
     "oeste_12mn": punto_al_oeste(12),  # zona de la demo ("12 millas al oeste")
     "oeste_20mn": punto_al_oeste(20),
+}
+
+# Tongoy (piloto): la bahía abre al norte/noroeste; Punta Lengua de Vaca cierra por el oeste.
+TONGOY_LAT, TONGOY_LON = -30.2563, -71.4993
+
+
+def desde_tongoy(millas: float, rumbo: float) -> tuple[float, float]:
+    """Punto a `millas` mn de Tongoy con rumbo verdadero `rumbo` (0 = norte, 270 = oeste)."""
+    km, r = millas * MN_KM, math.radians(rumbo)
+    return (round(TONGOY_LAT + km * math.cos(r) / 111.32, 4),
+            round(TONGOY_LON + km * math.sin(r) / (111.32 * math.cos(math.radians(TONGOY_LAT))), 4))
+
+
+PUNTOS_TONGOY = {
+    "tongoy_noroeste_4mn": desde_tongoy(4, 315),
+    "tongoy_oeste_8mn": desde_tongoy(8, 290),     # demo: "8 millas al oeste" (al norte de Lengua de Vaca)
+    "tongoy_noroeste_15mn": desde_tongoy(15, 300),
 }
 
 MARINE_VARS = [
@@ -98,9 +116,11 @@ def pedir_viento(lat: float, lon: float) -> dict:
 
 
 def main():
+    import sys
     FIXTURES.mkdir(parents=True, exist_ok=True)
     resumen = []
-    for nombre, (lat, lon) in PUNTOS.items():
+    puntos = PUNTOS_TONGOY if sys.argv[1:] == ["tongoy"] else PUNTOS
+    for nombre, (lat, lon) in puntos.items():
         print(f"→ {nombre} ({lat}, {lon})")
         marine = pedir_marine(lat, lon)
         viento = pedir_viento(lat, lon)
