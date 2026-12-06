@@ -19,6 +19,7 @@ import threading
 import time
 from collections import OrderedDict
 from datetime import timedelta
+from typing import Callable
 
 from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import Response
@@ -196,18 +197,22 @@ def procesar_mensaje(
     content_type: str | None = None,
     lat: float | None = None,
     lon: float | None = None,
+    al_obtener_texto: Callable[[str], bool] | None = None,
 ) -> None:
     tel = config.normalizar_telefono(from_)
     try:
         with _lock_de(tel):  # dos mensajes seguidos del mismo número: el segundo espera al primero
-            _procesar(tel, body, num_media, media_url, content_type, lat, lon)
+            _procesar(tel, body, num_media, media_url, content_type, lat, lon, al_obtener_texto)
     except Exception:  # noqa: BLE001
         log.exception("procesar_mensaje falló")
         print(f"[WA] error procesando mensaje de {tel}")
         _enviar(tel, TXT_ERROR)
 
 
-def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
+def _procesar(
+    tel, body, num_media, media_url, content_type, lat, lon,
+    al_obtener_texto: Callable[[str], bool] | None = None,
+) -> None:
     with Session(db.engine, expire_on_commit=False) as s:
         p = _pescador_por_telefono(s, tel)
         if p is None:
@@ -221,6 +226,8 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
     if texto is None:
         _enviar(tel, TXT_NO_ENTENDI_AUDIO)
         return
+    if al_obtener_texto is not None:
+        al_obtener_texto(texto)
 
     # Solo ubicación (sin texto): check-in con posición
     if not texto and lat is not None and lon is not None:

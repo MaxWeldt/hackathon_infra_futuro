@@ -8,7 +8,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.main import app
-from backend.models import Estado, Evento, Pescador, Viaje
+from backend.models import Embarcacion, Estado, Evento, Pescador, Viaje
 from backend.seed import seed
 from backend.servicios import cuota, envios, notificaciones, preflight, scheduler, stt_tts, telegram, viajes
 from backend.webhooks import whatsapp
@@ -132,6 +132,18 @@ def test_nota_de_voz_usa_getfile_y_el_mismo_stt(tg):
     assert url.endswith("/voice/file_7.oga") and ct == "audio/ogg"
     assert ("getFile", {"file_id": "AwACAgEAAx"}) in tg["api"]
     assert _viaje_jose() is not None
+
+
+def test_nombre_de_embarcacion_en_audio_actualiza_el_bote(tg, monkeypatch):
+    _vincular_jose()
+    monkeypatch.setattr(stt_tts, "transcribir", lambda *a: "Soy jose y voy en el barco elmanjar")
+
+    _post(_update(voice={"file_id": "AwACAgEAAx", "duration": 4, "mime_type": "audio/ogg"}))
+
+    with Session(db.engine) as s:
+        p = s.exec(select(Pescador).where(Pescador.telefono_e164 == JOSE_TEL)).one()
+        bote = s.exec(select(Embarcacion).where(Embarcacion.armador_id == p.id)).one()
+    assert bote.nombre == "Elmanjar"
 
 
 def test_ubicacion_es_checkin_con_posicion(tg):
