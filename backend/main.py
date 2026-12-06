@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import config, db
-from backend.routers import api, demo, deriva, riesgo
+from backend.routers import api, audio, demo, deriva, riesgo
 from backend.seed import seed
 from backend.servicios import scheduler
 from backend.webhooks import llamadas, whatsapp
@@ -53,7 +53,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 (STATIC_DIR / "audio").mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-for r in (api.router, demo.router, riesgo.router, deriva.router, whatsapp.router, llamadas.router):
+for r in (api.router, audio.router, demo.router, riesgo.router, deriva.router, whatsapp.router, llamadas.router):
     app.include_router(r)
 
 

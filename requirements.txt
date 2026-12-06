@@ -7,6 +7,7 @@ python-multipart
 apscheduler
 twilio
 elevenlabs
+groq
 numpy
 scipy
 shapely
