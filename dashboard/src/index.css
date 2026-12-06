@@ -29,7 +29,7 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
-body { background: var(--fondo); color: var(--texto); font: 400 16px/1.5 Arvo, Rockwell, Georgia, serif; -webkit-font-smoothing: antialiased; }
+body { background: var(--fondo); color: var(--texto); font: 400 16px/1.5 'Zilla Slab', Georgia, serif; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
 p { margin: 0; }
 ::selection { background: color-mix(in srgb, var(--marca) 38%, transparent); color: #fff; }
@@ -81,7 +81,7 @@ p { margin: 0; }
 .tag-error { background: color-mix(in srgb, var(--rojo) 14%, var(--superficie)); border-color: color-mix(in srgb, var(--rojo) 45%, transparent); color: #ffb3b3; }
 .reloj { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1; }
 .etiquetas:empty + .reloj { margin-left: auto; }
-.reloj-hora { font: 700 28px Arvo, Rockwell, Georgia, serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+.reloj-hora { font: 700 28px 'Zilla Slab', Georgia, serif; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
 .reloj-tipo { color: var(--texto-suave); font-size: 14px; }
 
 /* ── Mapa ───────────────────────────────────────────────────────────────────────── */
@@ -91,11 +91,21 @@ main { flex: 1; display: flex; min-height: 0; }
 .mapa { flex: 1; background: var(--fondo); font: inherit; }
 .tiles-oscuras { filter: invert(1) hue-rotate(180deg) grayscale(.65) brightness(.75) contrast(.85); }
 .capa-particulas { opacity: .6; pointer-events: none; }
-/* Nombres de los botes: texto claro sobre pastilla oscura, sin sombra (se lee mejor proyectado) */
+/* Rótulos de mapa con caja (última posición, +h central) */
 .etiqueta { background: rgba(7, 13, 28, .85); color: var(--texto); border: none; border-radius: 6px; box-shadow: none;
   padding: 3px 8px; font-size: 15px; font-weight: 700; letter-spacing: .01em; }
 .etiqueta-chica { font-size: 14px; font-weight: 700; color: var(--texto-suave); }
+/* Nombres de los botes: sin caja; texto nítido con sombra corta (sin halo difuso) y una línea fina del color del estado */
+.nombre-bote { display: grid; justify-items: center; gap: 3px; padding: 0; background: none; border: none; box-shadow: none; }
+.nombre-bote::before { display: none; }
+.nombre-bote-texto { color: #fff; font: 700 15px/1 'Zilla Slab', Georgia, serif; letter-spacing: .02em; text-shadow: 0 1px 0 #000, 0 0 2px rgba(0, 0, 0, .85); }
+.nombre-bote-linea { width: 18px; height: 2px; border-radius: 1px; }
+/* Horas sobre la zona de búsqueda: rótulo limpio en el borde de cada contorno */
+.etiqueta-hora { padding: 1px 6px; background: rgba(7, 13, 28, .7); border: 1px solid color-mix(in srgb, var(--rojo) 55%, transparent); border-radius: 4px; box-shadow: none;
+  color: #ffc2c2; font: 700 14px/1.2 'Zilla Slab', Georgia, serif; font-variant-numeric: tabular-nums; }
+.etiqueta-hora::before { display: none; }
 .etiqueta::before { display: none; }
+
 
 /* Controles de Leaflet con el tema de la consola (zoom y atribución) */
 .leaflet-bar { border: 1px solid var(--borde) !important; border-radius: var(--r-control) !important; box-shadow: var(--sombra) !important; overflow: hidden; }
@@ -120,7 +130,7 @@ main { flex: 1; display: flex; min-height: 0; }
 
 /* Leyenda de la zona de búsqueda */
 .leyenda {
-  position: absolute; right: 16px; bottom: 32px; z-index: 1000; display: grid; gap: 8px; padding: 12px 14px;
+  position: absolute; right: 16px; bottom: 84px; z-index: 1000; display: grid; gap: 8px; padding: 12px 14px;
   background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-panel); box-shadow: var(--sombra); font-size: 14px;
 }
 .leyenda b { font-size: 15px; font-weight: 700; }
@@ -133,6 +143,21 @@ main { flex: 1; display: flex; min-height: 0; }
 .leyenda-prob i { width: 14px; height: 14px; border: 1px solid var(--rojo); border-radius: 3px; }
 .leyenda-prob .p50 { background: color-mix(in srgb, var(--rojo) 40%, transparent); }
 .leyenda-prob .p90 { background: color-mix(in srgb, var(--rojo) 15%, transparent); }
+
+/* Menú de capas (abajo a la derecha): botón + panel con casillas */
+.menu-capas { position: absolute; right: 16px; bottom: 32px; z-index: 1002; }
+.menu-capas summary { list-style: none; box-shadow: var(--sombra); }
+.menu-capas summary::-webkit-details-marker { display: none; }
+.menu-capas[open] summary { background: var(--superficie-3); border-color: #3a5274; }
+.menu-capas-panel {
+  position: absolute; right: 0; bottom: calc(100% + 8px); display: grid; gap: 4px; width: 280px; padding: 12px;
+  background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-panel); box-shadow: var(--sombra);
+  animation: aviso-entra .2s cubic-bezier(.16, 1, .3, 1);
+}
+.menu-capas-panel b { padding: 0 6px 6px; color: var(--texto-suave); font-size: 14px; }
+.menu-capas-panel label { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: 6px; font-size: 15px; cursor: pointer; transition: background-color .15s ease-out; }
+.menu-capas-panel label:hover { background: var(--superficie-2); }
+.menu-capas-panel input { width: 18px; height: 18px; margin: 0; }
 
 /* Marcadores (className sobre el <path> SVG de CircleMarker) */
 .pulso { animation: pulso 1.2s ease-in-out infinite; }
@@ -153,7 +178,7 @@ main { flex: 1; display: flex; min-height: 0; }
 }
 .aviso-globo { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; }
 .aviso-texto { display: grid; gap: 2px; flex: 1; min-width: 0; }
-.aviso-titulo { font: 700 18px/1.1 Cinzel, 'Arvo', serif; letter-spacing: .08em; text-transform: uppercase; }
+.aviso-titulo { font: 700 18px/1.1 Cinzel, 'Zilla Slab', serif; letter-spacing: .08em; text-transform: uppercase; }
 .aviso-texto span { color: var(--texto-suave); font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .aviso-alerta { border-color: color-mix(in srgb, var(--rojo) 55%, var(--borde)); }
 .aviso-alerta.sel { box-shadow: var(--sombra), 0 0 0 2px var(--rojo); }
@@ -174,7 +199,7 @@ aside {
 .cerrar { position: absolute; top: 14px; right: 14px; }
 .cargando { color: var(--texto-suave); }
 .panel-cab { display: grid; gap: 6px; padding-right: 40px; }
-aside h2 { margin: 0; font: 700 26px/1.2 Arvo, Rockwell, Georgia, serif; letter-spacing: -.01em; text-wrap: balance; }
+aside h2 { margin: 0; font: 700 26px/1.2 'Zilla Slab', Georgia, serif; letter-spacing: -.01em; text-wrap: balance; }
 .estado { display: inline-flex; align-items: center; gap: 8px; font-size: 15px; font-weight: 700; }
 .estado i { width: 9px; height: 9px; border-radius: 50%; }
 .acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
@@ -211,7 +236,7 @@ aside h3 { margin: 28px 0 12px; font-size: 16px; font-weight: 700; }
   background: var(--superficie); border: 1px solid var(--borde); border-radius: var(--r-panel); box-shadow: var(--sombra);
 }
 .demo-titulo { display: inline-flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--texto-suave); font-size: 14px; font-weight: 700; }
-kbd { padding: 1px 6px; border: 1px solid var(--borde); border-bottom-width: 2px; border-radius: 4px; color: var(--texto); font: 400 14px Arvo, Georgia, serif; }
+kbd { padding: 1px 6px; border: 1px solid var(--borde); border-bottom-width: 2px; border-radius: 4px; color: var(--texto); font: 400 14px 'Zilla Slab', Georgia, serif; }
 .demo .error { margin: 0; }
 
 @media (prefers-reduced-motion: reduce) {

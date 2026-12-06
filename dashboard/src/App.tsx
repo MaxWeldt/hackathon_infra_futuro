@@ -95,6 +95,10 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [msg, setMsg] = useState('')
   const [todosEventos, setTodosEventos] = useState(false)
   const [capa, setCapa] = useState<TipoCapa>('viento')
+  // Menú de capas (abajo a la derecha): qué se dibuja sobre el mapa
+  const [verNombres, setVerNombres] = useState(true)
+  const [verLeyenda, setVerLeyenda] = useState(true)
+  const [verHoras, setVerHoras] = useState(true)
   const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
 
   useEffect(() => {
@@ -216,7 +220,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                   <span className="aviso-globo"><Icono nombre="globoAlerta" size={26} /></span>
                   <div className="aviso-texto">
                     <b className="aviso-titulo">{ESTILO[v.estado].label}</b>
-                    <span>{nombre(v)} · sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                    <span>{nombre(v)} · sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)}</span>
                   </div>
                   <button className="btn btn-alerta btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
                 </div>
@@ -244,7 +248,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
               attribution="&copy; OpenStreetMap · Datos: Open-Meteo"
               className="tiles-oscuras"
             />
-            {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
+            {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} horas={verHoras} />)}
             {/* alerta recién resuelta: la zona se desvanece (1,5 s) */}
             {resueltas.map((v) => derivas[v.id] && <ZonaBusqueda key={`zs${v.id}`} deriva_json={derivas[v.id]} tick={0} saliendo />)}
             {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
@@ -266,14 +270,17 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
               const e = ESTILO[v.estado]
               return (
                 <CircleMarker
-                  key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
+                  key={`${v.id}-${v.estado}-${v.id === selId}-${verNombres}`} // remonta al cambiar estado o capa: className/permanent no se actualizan solos
                   center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
                   radius={v.id === selId ? 16 : 12}
                   pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: esResuelta.has(v.id) ? 'pulso-ok' : e.clase }}
                   eventHandlers={{ click: () => setSelId(v.id) }}
                 >
-                  <Tooltip direction={lado.get(v.id) ? 'top' : 'bottom'} offset={[0, lado.get(v.id) ? -12 : 12]} permanent className="etiqueta">
-                    {nombre(v)}
+                  {/* nombres apagados: el seleccionado sigue rotulado y el resto aparece al pasar el mouse */}
+                  <Tooltip direction={lado.get(v.id) ? 'top' : 'bottom'} offset={[0, lado.get(v.id) ? -12 : 12]} permanent={verNombres || v.id === selId}
+                    className="nombre-bote" >
+                    <span className="nombre-bote-texto">{nombre(v)}</span>
+                    <i className="nombre-bote-linea" style={{ background: e.color }} />
                   </Tooltip>
                 </CircleMarker>
               )
@@ -288,7 +295,17 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
           ))}
         </div>
 
-          {derivaLeyenda && (
+          <details className="menu-capas">
+            <summary className="btn btn-sec" aria-label="Capas del mapa"><Icono nombre="capas" />Capas</summary>
+            <div className="menu-capas-panel">
+              <b>Mostrar en el mapa</b>
+              <label><input type="checkbox" checked={verNombres} onChange={(e) => setVerNombres(e.target.checked)} />Nombres de los botes</label>
+              <label><input type="checkbox" checked={verLeyenda} onChange={(e) => setVerLeyenda(e.target.checked)} />Leyenda de la zona de búsqueda</label>
+              <label><input type="checkbox" checked={verHoras} onChange={(e) => setVerHoras(e.target.checked)} />Horas sobre la zona</label>
+            </div>
+          </details>
+
+          {derivaLeyenda && verLeyenda && (
             <div className="leyenda">
               <b>Zona de búsqueda probable</b>
               <span className="leyenda-nota">Horas desde el último contacto</span>
