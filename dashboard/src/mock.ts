@@ -1,5 +1,5 @@
 // Datos falsos con la misma forma que GET /api/viajes y /api/viajes/{id}. Se usa con VITE_USE_MOCK=true.
-import type { Deriva, Estado, Evento, LatLon, Reloj, Sar, Viaje, ViajeDetalle } from './api'
+import type { Deriva, Estado, Evento, LatLon, Reloj, Riesgo, Sar, Viaje, ViajeDetalle } from './api'
 
 // Igual que el backend: datetimes UTC sin zona.
 const ts = (minDesdeAhora: number) => new Date(Date.now() + minDesdeAhora * 60_000).toISOString().slice(0, 19)
@@ -99,6 +99,15 @@ export const setEstado = async (id: number, estado: Estado) => {
   }
   return { ok: true }
 }
+export const resolver = async (id: number, motivo: string) => {
+  const v = viajes.find((x) => x.id === id)
+  if (!v) return { ok: true }
+  const r = { ts: ts(0), motivo: `Resuelta por la caleta: ${motivo}`, origen: 'caleta' as const, desde: v.estado, avisos: [] }
+  await setEstado(id, 'EN_MAR')
+  v.eventos.push({ id: Date.now() + 1, viaje_id: id, ts: r.ts, tipo: 'alerta_resuelta', detalle_json: r })
+  v.alerta_resuelta = r
+  return { ok: true, estado: 'EN_MAR', alerta_resuelta: r }
+}
 
 export const getSar = async (id: number): Promise<Sar> => {
   const v = await getViaje(id)
@@ -118,3 +127,8 @@ export const getSar = async (id: number): Promise<Sar> => {
     texto: `PAQUETE SAR — Pirigüín (MOCK). Viaje ${v.id}, estado ${v.estado}.\nEmbarcación «${e.nombre}», matrícula ${e.matricula}, color ${e.color}.\nA bordo: ${v.tripulantes} personas. Patrón: ${v.pescador?.nombre}.\nZona declarada: ${v.zona_desc}.`,
   }
 }
+
+export const getRiesgo = async (): Promise<Riesgo> => ({
+  semaforo: 'rojo', razon: 'Ola máx 3.2 m; ráfagas 31 kn', max_ola_m: 3.2, max_rafaga_kn: 31, hora_peor: '15:00',
+  serie: [0, 1, 2, 3, 4, 5, 6].map((h) => ({ ts: ts(h * 60), ola_m: 2.4 + h * 0.13, viento_kn: 18 + h, rafaga_kn: 24 + h })),
+})
