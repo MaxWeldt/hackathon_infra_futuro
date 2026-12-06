@@ -35,20 +35,36 @@ export default function App() {
 
   const refrescar = useCallback(async () => {
     try {
-      const [v, r, d] = await Promise.all([api.getViajes(), api.getReloj(), selId != null ? api.getViaje(selId) : null])
+      const [v, r] = await Promise.all([api.getViajes(), api.getReloj()])
       setViajes(v)
       setReloj(r)
-      setDetalle(d)
       setOffline(false)
     } catch {
       setOffline(true) // se mantienen los últimos datos
+      return
+    }
+    // El detalle va aparte: si falla, no congela el mapa
+    if (selId == null) return setDetalle(null)
+    try {
+      setDetalle(await api.getViaje(selId))
+    } catch (e) {
+      if (e instanceof Error && e.message.startsWith('404')) setSelId(null) // el viaje ya no existe (p. ej. tras Reset)
     }
   }, [selId])
 
+  // Polling cada 2 s sin encimar consultas: la siguiente parte cuando termina la anterior
   useEffect(() => {
-    refrescar()
-    const t = setInterval(refrescar, 2000)
-    return () => clearInterval(t)
+    let vivo = true
+    let t: ReturnType<typeof setTimeout>
+    const ciclo = async () => {
+      await refrescar()
+      if (vivo) t = setTimeout(ciclo, 2000)
+    }
+    ciclo()
+    return () => {
+      vivo = false
+      clearTimeout(t)
+    }
   }, [refrescar])
 
   useEffect(() => {

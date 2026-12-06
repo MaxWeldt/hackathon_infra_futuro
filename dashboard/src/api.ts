@@ -71,11 +71,13 @@ export interface Sar {
 
 // VITE_API_BASE (nombre que usa Lucas) o VITE_API_URL; sin '/' final
 const BASE = (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '')
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+// Plan B en vivo: abrir /?mock=1 pasa al mock sin reiniciar nada
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true' || new URLSearchParams(location.search).has('mock')
 
 async function req<T>(method: 'GET' | 'POST', path: string): Promise<T> {
   // Sin este header, ngrok gratis responde una página HTML de advertencia en vez del JSON
-  const r = await fetch(BASE + path, { method, headers: { 'ngrok-skip-browser-warning': 'true' } })
+  // timeout: si ngrok se cuelga, la consulta falla y aparece 'sin conexión' en vez de esperar para siempre
+  const r = await fetch(BASE + path, { method, headers: { 'ngrok-skip-browser-warning': 'true' }, signal: AbortSignal.timeout(4000) })
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
   return r.json()
 }
