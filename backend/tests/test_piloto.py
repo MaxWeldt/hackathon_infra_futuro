@@ -158,6 +158,16 @@ def test_pescador_existente_se_saluda_por_su_nombre(pil):
         assert len(s.exec(select(Pescador).where(Pescador.telefono_e164 == JOSE)).all()) == 1
 
 
+def test_nombre_explicito_en_zarpe_actualiza_embarcacion_existente(pil):
+    _contacto(4242, JOSE)
+    _tg(chat=4242, text="Salgo 8 millas al oeste, vamos 3, vuelvo a las 2, mi bote se llama La Esperanza")
+
+    viaje = _viaje_de(JOSE)
+    assert viaje.tripulantes == 3 and viaje.estado == Estado.EN_MAR
+    with Session(db.engine) as s:
+        assert s.get(Embarcacion, viaje.embarcacion_id).nombre == "La Esperanza"
+
+
 def test_integrante_del_equipo_vincula_su_chat_para_recibir_alertas(pil):
     _contacto(9001, EQUIPO[1])
     assert _a(pil, 9001)[-1].startswith("Listo, Juan Rojas. Este chat es del equipo")
@@ -180,7 +190,8 @@ def test_esperando_embarcacion_una_emergencia_igual_alerta(pil):
 
 
 @pytest.mark.parametrize("texto,esperado", [
-    ("Doña Rosa", "Doña Rosa"), ("mi bote se llama el tongoyino", "El tongoyino"), ("«Santa Rosa II».", "Santa Rosa II"),
+    ("Doña Rosa", "Doña Rosa"), ("mi bote se llama el tongoyino", "El tongoyino"),
+    ("mi barco se llama el tongoyino", "El tongoyino"), ("«Santa Rosa II».", "Santa Rosa II"),
     ("ok", None), ("llegamos", None), ("salgo 8 millas al oeste", None), ("auxilio", None), ("/start", None),
 ])
 def test_nombre_embarcacion(texto, esperado):

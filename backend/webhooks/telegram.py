@@ -53,7 +53,13 @@ TXT_BIENVENIDA_PILOTO = (
 # Respuestas que NO son un nombre de embarcación aunque lleguen cuando se pregunta por ella
 _NO_ES_BOTE = {"ok", "okay", "oki", "bien", "todo bien", "estamos bien", "sin novedad", "si", "sí", "no", "hola",
                "gracias", "listo", "dale", "ya"}
-_PREFIJO_BOTE = re.compile(r"^((mi|la|el)\s+(bote|lancha|embarcaci[oó]n|nave)\s+)?(se\s+llama|es)\s+", re.I)
+_PREFIJO_BOTE = re.compile(r"^((mi|la|el)\s+(bote|barco|lancha|embarcaci[oó]n|nave)\s+)?(se\s+llama|es)\s+", re.I)
+_NOMBRE_BOTE_EN_MENSAJE = re.compile(
+    r"(?:\b(?:(?:mi|el|la)\s+)?(?:bote|barco|lancha|embarcaci[oó]n|nave)"
+    r"(?:\s+(?:se\s+llama|es|llamad[oa])|\s*:)"
+    r"|\bse\s+llama)\s+([^,.;!?]+)",
+    re.I,
+)
 
 
 @router.post("/telegram")
@@ -170,6 +176,31 @@ def _guardar_embarcacion(chat_id: int, tel: str, texto: str) -> bool:
     return True
 
 
+def _actualizar_embarcacion_desde_mensaje(tel: str, texto: str) -> bool:
+    """Actualiza el nombre solo cuando el mensaje identifica explícitamente la embarcación."""
+    m = _NOMBRE_BOTE_EN_MENSAJE.search(texto)
+    if not m:
+        return False
+    nombre = nombre_embarcacion(f"se llama {m.group(1)}")
+    if nombre is None:
+        return False
+    with viajes.LOCK, Session(db.engine) as s:
+        p = s.exec(select(Pescador).where(Pescador.telefono_e164 == tel)).first()
+        if p is None or (config.MODO_PILOTO and tel in config.PILOTO_CONTACTOS):
+            return False
+        bote = _bote_de(s, p.id)
+        if bote is None:
+            bote = Embarcacion(nombre=nombre, matricula="S/M", eslora_m=0, color="desconocido", armador_id=p.id)
+        elif bote.nombre == nombre:
+            return False
+        else:
+            bote.nombre = nombre
+        s.add(bote)
+        s.commit()
+    print(f"[TG] embarcación actualizada a «{nombre}» para {tel}")
+    return True
+
+
 def _vincular(chat_id: int, msg: dict) -> None:
     contacto = msg["contact"]
     if not contacto.get("user_id") or contacto.get("user_id") != (msg.get("from") or {}).get("id"):
@@ -221,6 +252,8 @@ def procesar_update(update: dict) -> None:
         voz = msg.get("voice") or msg.get("audio")
         if config.MODO_PILOTO and texto and not voz and "location" not in msg and _guardar_embarcacion(chat_id, tel, texto):
             return
+        if texto:
+            _actualizar_embarcacion_desde_mensaje(tel, texto)
 
         num_media, media_url, content_type = 0, None, None
         if voz:
