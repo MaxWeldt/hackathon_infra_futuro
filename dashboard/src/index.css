@@ -1,14 +1,14 @@
-/* Paleta en un solo lugar: para re-tematizar según el logo, cambiar solo estas variables.
-   Contraste verificado ≥ 4.5:1 sobre --fondo y --superficie. */
+/* Paleta en un solo lugar (marca Pirigüín, igual que el Paquete SAR).
+   Contraste verificado ≥ 4.5:1 sobre --fondo, --superficie y --superficie-2. */
 :root {
-  --fondo: #0b0f17;
-  --superficie: #111827;
-  --superficie-2: #1f2937;
-  --borde: #2b3545;
+  --fondo: #070d1c;
+  --superficie: #0d1830;
+  --superficie-2: #16243f;
+  --borde: #2a3e5c;
   --texto: #e8ecf2;
-  --texto-suave: #a3acb9;
-  --marca: #f2762e;       /* naranja del logo */
-  --verde: #5cc98a;       /* semáforo suave */
+  --texto-suave: #b9cad6;
+  --marca: #3cc4ae;       /* verde agua del logo: solo marca y acciones */
+  --verde: #8bd45e;       /* semáforo 'En mar': más amarillento para no confundirse con la marca */
   --amarillo: #e6c35c;
   --rojo: #ff4d4d;        /* intenso: reservado para alertas */
   --rojo-fondo: #b91c1c;
@@ -18,14 +18,14 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
-body { background: var(--fondo); color: var(--texto); font: 18px/1.4 system-ui, sans-serif; }
+body { background: var(--fondo); color: var(--texto); font: 18px/1.4 Inter, system-ui, sans-serif; }
 button { font: inherit; }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 header { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--superficie); border-bottom: 1px solid var(--borde); }
-.marca { font-size: 28px; font-weight: 800; color: var(--marca); white-space: nowrap; }
-.marca span { color: var(--texto-suave); font-weight: 500; font-size: 20px; }
-.reloj { margin-left: auto; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 8px; }
+.marca { display: flex; align-items: center; gap: 14px; white-space: nowrap; }
+.marca span { padding-left: 14px; border-left: 1px solid var(--borde); color: var(--texto-suave); font-weight: 500; font-size: 18px; }
+.reloj { margin-left: auto; font: 700 32px 'Space Grotesk', system-ui, sans-serif; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 8px; }
 .reloj small { font-size: 14px; font-weight: 500; color: var(--texto-suave); }
 .conteo { display: flex; flex-wrap: wrap; gap: 10px; }
 .chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 14px; font-size: 16px; font-weight: 600; }
@@ -81,29 +81,6 @@ dd { margin: 0; }
 @keyframes alerta { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--rojo) 35%, transparent); } }
 .boton-sar { display: block; margin: 14px 0 0; padding: 12px; background: var(--rojo-fondo); color: #fff; text-align: center; font-weight: 700; border-radius: 8px; text-decoration: none; }
 
-/* Vista /sar/:id */
-.sar { max-width: 900px; margin: 0 auto; padding: 24px; }
-.sar-cab { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid var(--rojo); padding-bottom: 12px; }
-.sar-titulo { font-size: 40px; font-weight: 800; color: var(--rojo); }
-.sar-sub { color: var(--texto-suave); }
-.sar-grande { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
-.sar-grande div, .sar-pos { background: var(--superficie); border-radius: 10px; padding: 14px; font-size: 28px; font-weight: 700; }
-.sar-grande span, .sar-pos > span { display: block; font-size: 15px; font-weight: 500; color: var(--texto-suave); }
-.sar-coord { font-size: 40px; font-variant-numeric: tabular-nums; }
-.sar-pos small { color: var(--texto-suave); font-weight: 400; font-size: 16px; }
-.sar-deriva { margin-top: 10px; font-size: 18px; font-weight: 500; color: #fca5a5; }
-.sar-datos { font-size: 20px; }
-.sar-texto { margin-top: 20px; background: var(--superficie); border-radius: 10px; padding: 14px; }
-.sar-acciones { display: flex; gap: 10px; align-items: center; }
-.sar-acciones b { flex: 1; }
-.sar-acciones button { padding: 8px 14px; background: var(--superficie-2); color: var(--texto); border: 1px solid var(--borde); border-radius: 8px; cursor: pointer; }
-.sar-texto pre { white-space: pre-wrap; font: 20px/1.5 system-ui, sans-serif; }
-.sar-nota { color: var(--texto-suave); font-size: 15px; }
-@media print {
-  body { background: #fff; color: #000; }
-  .sar-grande div, .sar-pos, .sar-texto { background: #f3f4f6; }
-  .sar-acciones button { display: none; }
-}
 
 /* Leyenda de la zona de búsqueda (abajo a la derecha, sobre la atribución del mapa) */
 .leyenda { position: absolute; right: 16px; bottom: 32px; z-index: 1000; padding: 10px 14px; background: color-mix(in srgb, var(--superficie) 92%, transparent); border: 1px solid var(--borde); border-radius: 10px; font-size: 14px; }

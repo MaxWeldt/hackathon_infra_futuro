@@ -4,6 +4,7 @@ import 'leaflet/dist/leaflet.css'
 import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
+import Logo from './components/Logo'
 
 // Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
@@ -104,7 +105,7 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <div className="marca">Pirigüín <span>· {SINDICATO}</span></div>
+        <div className="marca"><Logo size={34} /><span>{SINDICATO}</span></div>
         <div className="conteo">
           {conteo.map(([s, n]) => (
             <span key={s} className="chip" style={{ color: ESTILO[s].color, background: `color-mix(in srgb, ${ESTILO[s].color} 16%, transparent)` }}>
