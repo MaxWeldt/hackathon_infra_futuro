@@ -73,12 +73,12 @@ dd { margin: 0; }
 /* T-R5: emergencia */
 /* Tarjetas de alerta (arriba a la derecha del mapa; se apilan si hay varias) */
 .alertas { position: absolute; top: 16px; right: 16px; z-index: 1000; display: flex; flex-direction: column; gap: 8px; max-width: 360px; }
-.alerta { display: grid; gap: 2px; text-align: left; padding: 10px 14px; background: var(--rojo-fondo); color: #fff; border: 2px solid transparent; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); animation: alerta 1.6s ease-in-out infinite; }
-.alerta b { font-size: 18px; }
-.alerta span { font-size: 15px; }
-.alerta small { font-size: 14px; opacity: .85; text-transform: uppercase; letter-spacing: .04em; }
-.alerta.sel { border-color: #fff; }
-@keyframes alerta { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--rojo) 35%, transparent); } }
+.tarjeta-alerta { display: grid; gap: 2px; text-align: left; padding: 10px 14px; background: var(--rojo-fondo); color: #fff; border: 2px solid transparent; border-radius: 10px; cursor: pointer; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); animation: tarjeta-alerta 1.6s ease-in-out infinite; }
+.tarjeta-alerta b { font-size: 18px; }
+.tarjeta-alerta span { font-size: 15px; }
+.tarjeta-alerta small { font-size: 14px; opacity: .85; text-transform: uppercase; letter-spacing: .04em; }
+.tarjeta-alerta.sel { border-color: #fff; }
+@keyframes tarjeta-alerta { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--rojo) 35%, transparent); } }
 .boton-sar { display: block; margin: 14px 0 0; padding: 12px; background: var(--rojo-fondo); color: #fff; text-align: center; font-weight: 700; border-radius: 8px; text-decoration: none; }
 
 

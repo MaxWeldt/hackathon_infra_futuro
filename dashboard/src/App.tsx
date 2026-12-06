@@ -164,7 +164,7 @@ export default function App() {
           {alertas.length > 0 && (
             <div className="alertas">
               {alertas.map((v) => (
-                <button key={v.id} className={`alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
+                <button key={v.id} className={`tarjeta-alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
                   <b>⚠ {nombre(v)}</b>
                   <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
                   <small>{ESTILO[v.estado].label}</small>
