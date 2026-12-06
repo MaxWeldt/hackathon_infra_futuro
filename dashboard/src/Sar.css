@@ -30,6 +30,10 @@
 .ps-btn:hover { border-color: #4A6488; }
 .ps-btn-copiar { color: #04221D; background: var(--ps-verde); border-color: var(--ps-verde); font-weight: 700; }
 
+/* Aviso: el viaje ya no está en búsqueda (fuera de la ficha) */
+.ps-resuelta { background: #14532D; color: #fff; border-radius: 12px; padding: 14px 20px; font-size: 17px; font-weight: 600; }
+@media print { .ps-resuelta { border: 2px solid #14532D; color: #14532D; background: #fff; } }
+
 /* Ficha */
 .ps-ficha { background: #fff; border-radius: 16px; overflow: hidden; }
 .ps h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ps-seccion); }

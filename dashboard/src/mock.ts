@@ -101,8 +101,12 @@ export const setEstado = async (id: number, estado: Estado) => {
 }
 export const resolver = async (id: number, motivo: string) => {
   const v = viajes.find((x) => x.id === id)
-  if (v) v.eventos.push({ id: Date.now() + 1, viaje_id: id, ts: ts(0), tipo: 'alerta_resuelta', detalle_json: { motivo } })
-  return setEstado(id, 'EN_MAR')
+  if (!v) return { ok: true }
+  const r = { ts: ts(0), motivo: `Resuelta por la caleta: ${motivo}`, origen: 'caleta' as const, desde: v.estado, avisos: [] }
+  await setEstado(id, 'EN_MAR')
+  v.eventos.push({ id: Date.now() + 1, viaje_id: id, ts: r.ts, tipo: 'alerta_resuelta', detalle_json: r })
+  v.alerta_resuelta = r
+  return { ok: true, estado: 'EN_MAR', alerta_resuelta: r }
 }
 
 export const getSar = async (id: number): Promise<Sar> => {

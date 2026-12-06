@@ -42,6 +42,7 @@ function evento(e: Evento): { texto: string; alerta: boolean } {
     case 'alerta_contactos': return { texto: 'Alerta a familia y sindicato', alerta: true }
     case 'emergencia': return { texto: `Emergencia declarada${d.detalle ? `: ${d.detalle}` : ''}`, alerta: true }
     case 'deriva': return { texto: 'Zona de búsqueda calculada', alerta: false }
+    case 'alerta_resuelta': return { texto: `Alerta resuelta${d.motivo ? `: ${d.motivo}` : ''}`, alerta: false }
     case 'paquete_sar': return { texto: 'Paquete SAR generado', alerta: false }
     case 'demo_silencio': return { texto: 'Silencio simulado (demo)', alerta: false }
     default: return { texto: e.tipo.replaceAll('_', ' '), alerta: false }
@@ -164,6 +165,13 @@ export default function Sar({ id }: { id: number }) {
             <button className="ps-btn ps-btn-copiar" onClick={copiar}>{copiado ? 'Copiado ✓' : 'Copiar texto para dictar'}</button>
           </div>
         </nav>
+
+        {(p.estado === 'EN_MAR' || p.estado === 'REGRESADO') && (
+          <p className="ps-resuelta" role="status">
+            ✅ {p.estado === 'REGRESADO' ? 'Regresó a puerto' : 'Volvió a dar señales'}: ya no está en búsqueda.
+            {(() => { const e = [...eventos].reverse().find((x) => x.tipo === 'alerta_resuelta'); return e ? ` ${(e.detalle_json as { motivo?: string }).motivo ?? ''}` : '' })()}
+          </p>
+        )}
 
         <article className="ps-ficha">
           <header className="ps-cab">

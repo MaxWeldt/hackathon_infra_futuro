@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import * as api from './api'
@@ -27,19 +27,17 @@ const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALE
 // estados en que el viaje está "en problemas": muestran "Marcar a salvo"
 const PENDIENTE: Estado[] = ['ATRASADO', 'LLAMANDO', 'ALERTA_CALETA', 'ALERTA_SAR']
 
-/** "Alerta resuelta: José respondió a las 01:25" desde el último evento alerta_resuelta */
-function textoResuelta(v: ViajeDetalle): string {
-  const ev = [...v.eventos].reverse().find((e) => e.tipo === 'alerta_resuelta')
-  const d = (ev?.detalle_json ?? {}) as { motivo?: string; quien?: string }
-  const quien = d.quien ?? v.pescador?.nombre?.split(' ')[0] ?? nombre(v)
-  const que = d.motivo && d.motivo !== 'respuesta' ? `${nombre(v)} marcado a salvo (${d.motivo})` : `${quien} respondió`
-  return `Alerta resuelta: ${que} a las ${api.hora(ev?.ts ?? new Date().toISOString())}`
-}
+const RECIENTE_MS = 30 * 60_000 // aviso verde: resoluciones de los últimos 30 min (hora simulada)
 const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 
 function resumen(e: Evento) {
   const d = e.detalle_json as Record<string, string>
   if (e.tipo === 'cambio_estado') return `${d.de} → ${d.a}${d.motivo ? ` (${d.motivo})` : ''}`
+  if (e.tipo === 'alerta_resuelta') return d.motivo ?? ''
+  if (e.tipo === 'resultado_llamada') {
+    const quien = d.modo === 'familia' ? 'Familia' : 'Pescador'
+    return `${quien} ${d.contesto ? 'contestó' : 'no contestó'}${d.detalle ? `: ${d.detalle}` : ''}`
+  }
   return d.texto ?? d.zona_desc ?? d.detalle ?? ''
 }
 
@@ -65,8 +63,6 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [msg, setMsg] = useState('')
   const [todosEventos, setTodosEventos] = useState(false)
   const [capa, setCapa] = useState<TipoCapa>('viento')
-  const [resueltas, setResueltas] = useState<{ id: number; texto: string }[]>([])
-  const previos = useRef(new Map<number, Estado>())
   const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
 
   useEffect(() => {
@@ -79,18 +75,6 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
       const [v, r] = await Promise.all([api.getViajes(), api.getReloj()])
       setViajes(v)
       setReloj(r)
-      // alerta → EN_MAR/REGRESADO: banner verde 8 s con el último alerta_resuelta
-      for (const x of v) {
-        const antes = previos.current.get(x.id)
-        if (antes && PENDIENTE.includes(antes) && (x.estado === 'EN_MAR' || x.estado === 'REGRESADO')) {
-          api.getViaje(x.id).then((d) => {
-            const b = { id: x.id, texto: textoResuelta(d) }
-            setResueltas((rs) => [...rs.filter((y) => y.id !== x.id), b])
-            setTimeout(() => setResueltas((rs) => rs.filter((y) => y !== b)), 8000)
-          }).catch(() => {})
-        }
-        previos.current.set(x.id, x.estado)
-      }
       setOffline(false)
     } catch {
       setOffline(true) // se mantienen los últimos datos
@@ -136,9 +120,26 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
     refrescar()
   }
 
+  const resolver = (v: Viaje) => {
+    const motivo = prompt(`¿Por qué ${nombre(v)} está a salvo? (p. ej. "lo vieron por radio")`)?.trim()
+    if (!motivo) return
+    accion(async () => {
+      try {
+        await api.postResolver(v.id, motivo)
+      } catch (e) {
+        if (e instanceof Error && e.message.startsWith('409')) throw new Error('Esa alerta ya estaba resuelta')
+        throw e
+      }
+    })
+  }
+
   const conteo = api.ESTADOS.map((s) => [s, viajes.filter((v) => v.estado === s).length] as const).filter(([, n]) => n > 0)
   const sel = detalle?.id === selId ? detalle : null
   const alertas = viajes.filter(enAlerta)
+  const resueltas = viajes.filter((v) => {
+    const r = v.alerta_resuelta
+    return reloj && r?.ts && !PENDIENTE.includes(v.estado) && api.parseTs(reloj.ahora).getTime() - api.parseTs(r.ts).getTime() < RECIENTE_MS
+  })
   const derivaLeyenda = alertas.find((v) => v.deriva?.resultados.length)?.deriva
 
   return (
@@ -212,8 +213,11 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
 
         {(alertas.length > 0 || resueltas.length > 0) && (
             <div className="alertas">
-              {resueltas.map((b) => (
-                <div key={b.id} className="tarjeta-resuelta" role="status"><b>✓ {b.texto}</b></div>
+              {resueltas.map((v) => (
+                <button key={`r${v.id}`} className="tarjeta-resuelta" role="status" onClick={() => setSelId(v.id)}>
+                  <b>✅ Alerta resuelta: {v.alerta_resuelta!.motivo}</b>
+                  <span>{nombre(v)} · {ESTILO[v.estado].label}</span>
+                </button>
               ))}
               {alertas.map((v) => (
                 <button key={v.id} className={`tarjeta-alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
@@ -252,9 +256,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                   <a className="boton-sar" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
                 )}
                 {PENDIENTE.includes(sel.estado) && (
-                  <button className="boton-salvo" onClick={() => confirm(`¿Marcar ${nombre(sel)} a salvo?`) && accion(() => api.postResolver(sel.id))}>
-                    Marcar a salvo
-                  </button>
+                  <button className="boton-salvo" onClick={() => resolver(sel)}>Resolver alerta</button>
                 )}
                 {msg && !demo && <p className="error">{msg}</p>}
                 {sel.semaforo && (
@@ -274,7 +276,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                 <h3>Eventos</h3>
                 <ol className="timeline">
                   {[...sel.eventos].reverse().slice(0, todosEventos ? undefined : 5).map((e) => (
-                    <li key={e.id}>
+                    <li key={e.id} className={e.tipo === 'alerta_resuelta' ? 'resuelta' : undefined}>
                       <time>{api.hora(e.ts)}</time> <b>{e.tipo.replaceAll('_', ' ')}</b>
                       <div>{resumen(e)}</div>
                     </li>

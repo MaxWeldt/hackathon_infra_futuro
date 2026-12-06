@@ -12,6 +12,8 @@ export interface Deriva {
 
 export interface Embarcacion { id: number; nombre: string; matricula: string; eslora_m: number; color: string; armador_id: number }
 export interface Pescador { id: number; nombre: string; telefono_e164: string; caleta_id: number; contactos_emergencia: { nombre: string; telefono: string; relacion: string }[] }
+/** Última resolución (backend: viajes.resolver_alerta). motivo ya viene redactado: "José respondió OK por Telegram 01:25" */
+export interface AlertaResuelta { ts: string | null; motivo: string | null; origen: 'mensaje' | 'llamada' | 'caleta' | null; desde: string | null; avisos: unknown[] }
 export interface Evento { id: number; viaje_id: number; ts: string; tipo: string; detalle_json: Record<string, unknown> }
 
 export interface Viaje {
@@ -37,6 +39,7 @@ export interface Viaje {
   llamada_id: string | null
   estado_desde_ts: string | null
   fantasma: boolean
+  alerta_resuelta?: AlertaResuelta | null
   deriva: Deriva | null
   embarcacion: Embarcacion | null
   pescador: Pescador | null
@@ -101,7 +104,7 @@ export const getReloj = () => (USE_MOCK ? mock.getReloj() : req<Reloj>('GET', '/
 export const postReset = () => (USE_MOCK ? mock.reset() : req('POST', '/api/demo/reset'))
 export const postSimularSilencio = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ATRASADO') : req('POST', `/api/demo/simular_silencio/${id}`))
 export const postEscalar = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ALERTA_SAR') : req('POST', `/api/demo/escalar/${id}`))
-export const postResolver = (id: number, motivo = 'Caleta') =>
+export const postResolver = (id: number, motivo: string) =>
   USE_MOCK ? mock.resolver(id, motivo) : req('POST', `/api/viajes/${id}/resolver?motivo=${encodeURIComponent(motivo)}`)
 
 // SQLite devuelve datetimes sin zona: son UTC.
