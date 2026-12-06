@@ -29,6 +29,40 @@ uvicorn backend.main:app --reload --port 8000
 
 Tests: `pytest backend/tests`
 
+## Dashboard compilado (lo sirve el backend)
+
+Si existe `dashboard/dist`, el backend sirve el dashboard en `/`, `/sar/{viaje_id}` y cualquier ruta del SPA,
+con la API en el mismo origen (un solo ngrok para todo). Sin `dist`, el backend arranca igual (solo API).
+El preflight (`GET /api/demo/preflight`) muestra "Dashboard compilado" con la fecha del build.
+
+La URL de la API tiene que quedar **vacía** al compilar (rutas relativas: `/api/...`). En Windows, `set X=` (cmd) y
+`$env:X=""` (PowerShell) **borran** la variable en vez de dejarla vacía, y el build vuelve a `http://localhost:8000`;
+por eso se usa el archivo `dashboard/.env.production.local` (git lo ignora). Se definen las dos variables,
+`VITE_API_URL` (la que lee hoy `dashboard/src/api.ts`) y `VITE_API_BASE`.
+
+**PowerShell**
+
+```powershell
+cd dashboard
+Set-Content -Encoding ascii .env.production.local "VITE_API_URL=`nVITE_API_BASE=`nVITE_USE_MOCK=false"
+npm ci
+npm run build
+cd ..
+```
+
+**cmd**
+
+```bat
+cd dashboard
+(echo VITE_API_URL=& echo VITE_API_BASE=& echo VITE_USE_MOCK=false) > .env.production.local
+npm ci
+npm run build
+cd ..
+```
+
+Después: `uvicorn backend.main:app --port 8000` y abrir `http://localhost:8000/` (o `https://<ngrok>/sar/1`).
+Si se recompila con el backend andando, basta recargar la página (`index.html` va sin caché).
+
 ## Flujo de ramas (detalle)
 
 - Partir siempre de `dev`: `git checkout dev && git pull origin dev && git checkout -b feat/<tarea>`.

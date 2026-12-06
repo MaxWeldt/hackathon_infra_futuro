@@ -15,6 +15,8 @@ DATABASE_URL = os.getenv(
     "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'piriguin.db').as_posix()}"
 )
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
+# Dashboard compilado (npm run build en dashboard/): el backend lo sirve en "/" si existe
+DASHBOARD_DIST = Path(os.getenv("DASHBOARD_DIST", str(Path(__file__).resolve().parent.parent / "dashboard" / "dist")))
 
 TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")

@@ -8,6 +8,7 @@ Los checks de red (Open-Meteo y PUBLIC_BASE_URL) corren en paralelo, con 5 s de 
 """
 import os
 import time
+from datetime import datetime, timezone
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlparse
 
@@ -173,6 +174,16 @@ def check_sindicato() -> dict:
                   bloqueante=False)
 
 
+def check_dashboard() -> dict:
+    index = config.DASHBOARD_DIST / "index.html"
+    if not index.is_file():
+        return _check("Dashboard compilado", AVISO,
+                      f"Falta {config.DASHBOARD_DIST}: compile con npm run build (ver README)", bloqueante=False)
+    build = reloj.a_local(datetime.fromtimestamp(index.stat().st_mtime, timezone.utc))
+    n = len(list((config.DASHBOARD_DIST / "assets").glob("*"))) if (config.DASHBOARD_DIST / "assets").is_dir() else 0
+    return _check("Dashboard compilado", OK, f"Build del {build:%d/%m %H:%M} (hora de Chile), {n} assets", bloqueante=False)
+
+
 def check_errores_externos() -> dict:
     errores = list(externos.ULTIMOS_ERRORES)
     if not errores:
@@ -191,7 +202,7 @@ def preflight() -> dict:
             check_db(), check_scheduler(), check_reloj(), check_whatsapp(), check_llamadas(),
             check_twilio(), check_elevenlabs(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
-            check_cuota(), check_sindicato(), check_errores_externos(),
+            check_cuota(), check_sindicato(), check_dashboard(), check_errores_externos(),
         ]
     bloqueantes = [c for c in checks if c["bloqueante"] and not c["ok"]]
     return {

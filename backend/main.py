@@ -9,9 +9,9 @@ for _stream in (sys.stdout, sys.stderr):
     with contextlib.suppress(AttributeError, ValueError):
         _stream.reconfigure(encoding="utf-8", errors="replace")
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from backend import config, db
@@ -26,6 +26,9 @@ async def lifespan(app: FastAPI):
     db.init_db()  # crea las tablas si no existen
     seed(reset=False)  # siembra datos de demo solo si la DB está vacía
     tarea = asyncio.create_task(scheduler.loop()) if config.SCHEDULER_ACTIVO else None
+    if not (config.DASHBOARD_DIST / "index.html").is_file():
+        print(f"[{config.NOMBRE_PRODUCTO}] dashboard sin compilar ({config.DASHBOARD_DIST} no existe): "
+              f"solo API. Ver README → 'Dashboard compilado'")
     print(f"[{config.NOMBRE_PRODUCTO}] backend listo (DEMO_SPEED={config.DEMO_SPEED}, scheduler={config.SCHEDULER_ACTIVO})")
     yield
     if tarea:
@@ -57,3 +60,27 @@ for r in (api.router, demo.router, riesgo.router, deriva.router, whatsapp.router
 @app.get("/health")
 def health():
     return {"ok": True}
+
+
+# ------------------------------------------------------------------ dashboard compilado (SPA de Rafa)
+# Va AL FINAL: las rutas de la API, webhooks, /static, /docs y /health se registran antes y tienen prioridad.
+RUTAS_BACKEND = ("api", "webhooks", "static", "docs", "redoc", "openapi.json", "health")
+
+if (config.DASHBOARD_DIST / "assets").is_dir():
+    app.mount("/assets", StaticFiles(directory=config.DASHBOARD_DIST / "assets"), name="dashboard-assets")
+
+
+@app.get("/", include_in_schema=False)
+@app.get("/{ruta:path}", include_in_schema=False)
+def dashboard(ruta: str = ""):
+    """index.html en "/", "/sar/{id}" y cualquier ruta del SPA; los archivos reales de dist (favicon...)
+    tal cual. Nunca tapa la API: una ruta desconocida bajo /api, /webhooks... sigue siendo 404 JSON."""
+    if ruta.split("/", 1)[0] in RUTAS_BACKEND:
+        raise HTTPException(404, "Not Found")
+    dist = config.DASHBOARD_DIST.resolve()
+    if not (dist / "index.html").is_file():
+        raise HTTPException(404, "Dashboard no compilado: ver README (npm run build en dashboard/)")
+    archivo = (dist / ruta).resolve()
+    if ruta and archivo.is_file() and archivo.is_relative_to(dist):  # assets (si se compiló con el server andando), favicon
+        return FileResponse(archivo)
+    return FileResponse(dist / "index.html", headers={"Cache-Control": "no-cache"})  # un build nuevo se ve al recargar

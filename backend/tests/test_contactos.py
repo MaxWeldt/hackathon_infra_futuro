@@ -47,6 +47,7 @@ def test_viaje_inexistente_sin_contactos(monkeypatch):
 
 def test_telefonos_permitidos_desde_env(monkeypatch):
     monkeypatch.setenv("TELEFONOS_PERMITIDOS", " +56911111111, whatsapp:+56922222222 ,,+56 9 3333 3333")
+    monkeypatch.setenv("WHATSAPP_DESTINO_DEMO", "")  # que el .env local (con destino demo) no se cuele en la lista
     try:
         importlib.reload(config)
         assert config.TELEFONOS_PERMITIDOS == ["+56911111111", "+56922222222", "+56933333333"]
@@ -56,5 +57,6 @@ def test_telefonos_permitidos_desde_env(monkeypatch):
         assert config.TELEFONOS_PERMITIDOS == [] and config.NUMEROS_PERMITIDOS == set()
     finally:
         monkeypatch.delenv("TELEFONOS_PERMITIDOS", raising=False)
+        monkeypatch.delenv("WHATSAPP_DESTINO_DEMO", raising=False)
         importlib.reload(config)
         config.SCHEDULER_ACTIVO = False  # reload lo restablece desde .env; en tests va apagado
