@@ -37,9 +37,11 @@ main { flex: 1; display: flex; min-height: 0; }
 .mapa-wrap { position: relative; flex: 1; display: flex; } /* tarjetas y leyenda se ubican respecto al mapa, no al panel */
 .mapa { flex: 1; background: var(--fondo); }
 .tiles-oscuras { filter: invert(1) hue-rotate(180deg) grayscale(.65) brightness(.75) contrast(.85); }
-/* Etiquetas sin fondo, con halo oscuro para leerse sobre cualquier parte del mapa */
+/* Etiquetas sin fondo, con contorno oscuro nítido de 1 px (sin difuminar: el halo borroso hacía ver el texto desenfocado) */
 .etiqueta { background: none; border: none; box-shadow: none; padding: 0; color: var(--texto); font-size: 15px; font-weight: 700;
-  text-shadow: 0 0 3px var(--fondo), 0 0 3px var(--fondo), 0 0 6px var(--fondo); }
+  -webkit-font-smoothing: antialiased;
+  text-shadow: 1px 0 0 var(--fondo), -1px 0 0 var(--fondo), 0 1px 0 var(--fondo), 0 -1px 0 var(--fondo),
+    1px 1px 0 var(--fondo), -1px -1px 0 var(--fondo), 1px -1px 0 var(--fondo), -1px 1px 0 var(--fondo); }
 .etiqueta-chica { font-size: 14px; font-weight: 600; color: var(--texto-suave); }
 .etiqueta::before { display: none; }
 
