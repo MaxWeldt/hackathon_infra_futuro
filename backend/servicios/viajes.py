@@ -111,7 +111,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         llamada_id = _accion(s, v, "llamar", envios.llamar, tel, "pescador", _variables_llamada(s, v))
         v.llamada_id = llamada_id
         s.add(v)
-        _evento(s, v.id, "llamada", modo="pescador", llamada_id=llamada_id)
+        _evento(s, v.id, "llamada", modo="pescador", llamada_id=llamada_id, estado=envios.estado_llamada(llamada_id))
 
     elif estado == Estado.ALERTA_CALETA:
         lat = v.ultima_lat if v.ultima_lat is not None else v.zona_lat

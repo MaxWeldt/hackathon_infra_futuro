@@ -46,6 +46,9 @@ def llamadas(monkeypatch):
     # WhatsApp "real" con el pescador de los tests (+56900000001) como celular del sandbox
     monkeypatch.setattr(config, "WHATSAPP_REAL", True)
     monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56900000001")
+    monkeypatch.setattr(config, "LLAMADAS_REALES", True)
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", ["+56900000001"])
+    monkeypatch.setattr(config, "NUMEROS_PERMITIDOS", {"+56900000001"})
     monkeypatch.setattr(
         envios, "avisar_contactos",
         lambda vid, texto, llamar_tambien=False, **k: reg["avisar"].append((vid, llamar_tambien)),

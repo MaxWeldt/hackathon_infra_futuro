@@ -26,6 +26,10 @@ def tx(monkeypatch):
     monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", DEMO)
     monkeypatch.setattr(config, "NOTA_DE_VOZ", False)
     monkeypatch.setattr(config, "TELEFONO_SINDICATO", "")
+    monkeypatch.setattr(config, "LLAMADAS_REALES", True)
+    permitidos = [DEMO, "+56922222222", "+56933333333", "+56977777777"]
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", permitidos)
+    monkeypatch.setattr(config, "NUMEROS_PERMITIDOS", set(permitidos))
     monkeypatch.setattr(reloj, "ahora", lambda: T0)
     db.usar_engine("sqlite://")
     seed(reset=True)
@@ -180,3 +184,42 @@ def test_destino_demo_entra_a_la_lista_blanca(monkeypatch):
         monkeypatch.delenv("TELEFONOS_PERMITIDOS", raising=False)
         importlib.reload(config)
         config.SCHEDULER_ACTIVO = False
+
+
+# ------------------------------------------------------------------ LLAMADAS_REALES
+def test_llamadas_simuladas_no_llaman_y_se_cuentan(tx, monkeypatch, capsys):
+    monkeypatch.setattr(config, "LLAMADAS_REALES", False)
+    lid = envios.llamar("+56922222222", "familia", {"nombre": "Juan"})
+    assert envios.es_simulada(lid) and tx["llamar"] == [] and "[LLAMADA simulada]" in capsys.readouterr().out
+    r = TestClient(app).get("/api/demo/cuota").json()
+    assert r["llamadas_simuladas_hoy"] == 1 and r["llamadas_hoy"] == 0
+    assert r["llamadas_reales"] is False and r["whatsapp_real"] is False
+
+
+def test_llamada_real_fuera_de_lista_blanca_no_se_hace(tx, monkeypatch):
+    assert envios.llamar("+56988888888", "familia", {}) is None
+    assert tx["llamar"] == [] and cuota.resumen()["llamadas_omitidas_hoy"] == 1
+
+
+def test_maquina_asume_no_contesto_con_llamada_simulada(tx, monkeypatch):
+    from backend.models import Estado, Viaje
+
+    monkeypatch.setattr(config, "LLAMADAS_REALES", False)
+    t = {"v": T0}
+    monkeypatch.setattr(reloj, "ahora", lambda: t["v"])
+    with viajes.LOCK, Session(db.engine, expire_on_commit=False) as s:
+        v = s.get(Viaje, 1)
+        v.fantasma, v.estado = False, Estado.ATRASADO
+        s.add(v)
+        s.commit()
+        viajes.transicionar(v, Estado.LLAMANDO, "test", s)
+    with Session(db.engine) as s:
+        assert envios.es_simulada(s.get(Viaje, 1).llamada_id)
+    t["v"] = T0 + timedelta(minutes=config.ESPERA_RESULTADO_LLAMADA_MIN)
+    scheduler.tick()
+    with Session(db.engine) as s:
+        assert s.get(Viaje, 1).estado == Estado.ALERTA_CALETA
+        ultimo = s.exec(select(Evento).where(Evento.viaje_id == 1, Evento.tipo == "cambio_estado")
+                        .order_by(Evento.id.desc())).first()
+    assert ultimo.detalle_json["motivo"] == "llamada simulada: se asume que no contestó"
+    assert tx["llamar"] == []

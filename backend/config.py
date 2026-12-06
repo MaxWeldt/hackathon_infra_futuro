@@ -77,6 +77,9 @@ TELEFONOS_PERMITIDOS: list[str] = [
 WHATSAPP_REAL = os.getenv("WHATSAPP_REAL", "false").lower() == "true"
 WHATSAPP_DESTINO_DEMO = normalizar_telefono(os.getenv("WHATSAPP_DESTINO_DEMO", ""))
 WHATSAPP_CUOTA_DIARIA = int(os.getenv("WHATSAPP_CUOTA_DIARIA", "0") or 0)  # 0 = desconocida (no calcula "quedan")
+# LLAMADAS_REALES=false → las llamadas solo se imprimen (y la máquina asume "no contestó" al vencer la espera).
+# LLAMADAS_REALES=true  → llamadas reales, solo a TELEFONOS_PERMITIDOS.
+LLAMADAS_REALES = os.getenv("LLAMADAS_REALES", "false").lower() == "true"
 NOTA_DE_VOZ = os.getenv("NOTA_DE_VOZ", "false").lower() == "true"  # false: al pescador solo texto (1 mensaje, no 2)
 ENVIOS_LOG = Path(os.getenv("ENVIOS_LOG", str(Path(__file__).resolve().parent.parent / "logs" / "envios.log")))
 

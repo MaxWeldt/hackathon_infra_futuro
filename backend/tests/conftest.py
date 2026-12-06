@@ -38,6 +38,7 @@ def _config_segura(tmp_path, monkeypatch):
     (cada test puede activar lo que necesite con monkeypatch)."""
     monkeypatch.setattr(config, "ENVIOS_LOG", tmp_path / "envios.log")  # nunca escribir en logs/ del repo
     monkeypatch.setattr(config, "WHATSAPP_REAL", False)
+    monkeypatch.setattr(config, "LLAMADAS_REALES", False)
     monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "")
     monkeypatch.setattr(config, "NOTA_DE_VOZ", False)
     monkeypatch.setattr(config, "VELUM_API_KEY", "")

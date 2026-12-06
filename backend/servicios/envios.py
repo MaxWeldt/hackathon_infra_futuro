@@ -12,6 +12,7 @@ Reglas:
 - Todo envío (real, simulado, omitido o con error) queda contado en servicios/cuota.py.
 """
 import logging
+import uuid
 
 from backend import config
 from backend.servicios import cuota, notificaciones
@@ -19,6 +20,15 @@ from backend.servicios import cuota, notificaciones
 log = logging.getLogger(__name__)
 
 ENVIADO, SIMULADO, OMITIDO, ERROR = "enviado", "simulado", "omitido", "error"
+PREFIJO_SIMULADA = "simulada-"
+
+
+def es_simulada(llamada_id: str | None) -> bool:
+    return bool(llamada_id) and str(llamada_id).startswith(PREFIJO_SIMULADA)
+
+
+def estado_llamada(llamada_id: str | None) -> str:
+    return OMITIDO if not llamada_id else SIMULADO if es_simulada(llamada_id) else ENVIADO
 
 
 def es_destino_demo(tel: str) -> bool:
@@ -53,9 +63,23 @@ def whatsapp(to: str, texto: str, audio_url: str | None = None) -> str:
     return ENVIADO
 
 
-def llamar(to: str, modo: str, variables: dict) -> str:
-    """Llamada saliente (agente de ElevenLabs). Devuelve el id de llamada. Lanza si falla."""
+def llamar(to: str, modo: str, variables: dict) -> str | None:
+    """Llamada saliente (agente de ElevenLabs). Lanza si la llamada real falla.
+
+    - LLAMADAS_REALES=false → solo imprime; devuelve un id "simulada-…" (la máquina de estados
+      asume "no contestó" cuando vence ESPERA_RESULTADO_LLAMADA_MIN).
+    - LLAMADAS_REALES=true y número fuera de TELEFONOS_PERMITIDOS → no llama; devuelve None.
+    """
     to = config.normalizar_telefono(to)
+    if not config.LLAMADAS_REALES:
+        llamada_id = f"{PREFIJO_SIMULADA}{uuid.uuid4().hex[:8]}"
+        print(f"[LLAMADA simulada] {modo} -> {to} {variables}")
+        cuota.registrar("llamada", SIMULADO, to, f"{modo} {llamada_id}")
+        return llamada_id
+    if to not in config.NUMEROS_PERMITIDOS and to not in config.TELEFONOS_PERMITIDOS:
+        print(f"[LLAMADA omitida] {modo} -> {to}: no está en TELEFONOS_PERMITIDOS")
+        cuota.registrar("llamada", OMITIDO, to, modo)
+        return None
     try:
         llamada_id = notificaciones.llamar(to, modo, variables)
     except Exception:
@@ -84,15 +108,14 @@ def avisar_contactos(viaje_id: int, texto: str, llamar_tambien: bool = False, so
                 r.update(canal="whatsapp", estado=whatsapp(tel, texto))
                 if llamar_tambien:
                     variables = variables or viajes.variables_llamada_familia(viaje_id, texto)
-                    llamar(tel, "familia", {**variables, "contacto": c["nombre"], "relacion": c["relacion"]})
+                    r["llamada_id"] = llamar(tel, "familia", {**variables, "contacto": c["nombre"], "relacion": c["relacion"]})
             elif solo_whatsapp:
                 r.update(canal="whatsapp", estado=OMITIDO)
                 print(f"[aviso omitido] {tel} ({c['relacion']}): aviso informativo, no amerita llamada")
             else:
                 variables = variables or viajes.variables_llamada_familia(viaje_id, texto)
-                r.update(canal="llamada", estado=ENVIADO,
-                         llamada_id=llamar(tel, "familia", {**variables, "contacto": c["nombre"],
-                                                            "relacion": c["relacion"]}))
+                llamada_id = llamar(tel, "familia", {**variables, "contacto": c["nombre"], "relacion": c["relacion"]})
+                r.update(canal="llamada", estado=estado_llamada(llamada_id), llamada_id=llamada_id)
         except Exception as e:  # noqa: BLE001
             log.exception("aviso a %s falló", tel)
             r.update(estado=ERROR, error=repr(e))

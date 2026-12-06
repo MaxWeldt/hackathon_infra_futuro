@@ -18,7 +18,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Pescador, Viaje
-from backend.servicios import mensajes, viajes
+from backend.servicios import envios, mensajes, viajes
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +74,13 @@ def _tick_viaje(s: Session, v: Viaje, ahora: datetime) -> None:
     elif estado == Estado.ATRASADO and ahora - desde >= _min(config.ATRASADO_A_LLAMADA_MIN):
         viajes.transicionar(v, Estado.LLAMANDO, "atrasado sin respuesta", s)
     elif estado == Estado.LLAMANDO and ahora - desde >= _min(config.ESPERA_RESULTADO_LLAMADA_MIN):
-        viajes.transicionar(v, Estado.ALERTA_CALETA, "llamada sin resultado", s)
+        if envios.es_simulada(v.llamada_id):
+            motivo = "llamada simulada: se asume que no contestó"
+        elif not v.llamada_id:
+            motivo = "llamada no realizada: se asume que no contestó"
+        else:
+            motivo = "llamada sin resultado"
+        viajes.transicionar(v, Estado.ALERTA_CALETA, motivo, s)
     elif estado == Estado.ALERTA_CALETA and ahora - desde >= _min(config.ALERTA_CALETA_A_SAR_MIN):
         viajes.transicionar(v, Estado.ALERTA_SAR, "alerta caleta sin novedades", s)
 
