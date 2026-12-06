@@ -184,6 +184,23 @@ def check_llamadas() -> dict:
     return _check("Llamadas", OK, f"Reales, a {len(config.TELEFONOS_PERMITIDOS)} números permitidos")
 
 
+def check_aviso_botes() -> dict:
+    """Aviso a botes cercanos (ALERTA_SAR): solo mensaje, solo lista blanca, nunca en piloto. No bloquea."""
+    nombre = "Aviso a botes cercanos"
+    if config.MODO_PILOTO:
+        extra = " (el .env pide true: se ignora)" if config.AVISO_BOTES_CERCANOS_PEDIDO else ""
+        return _check(nombre, OK, f"DESACTIVADO siempre en MODO_PILOTO: nunca se alerta a pescadores reales{extra}",
+                      bloqueante=False)
+    if not config.AVISO_BOTES_CERCANOS:
+        return _check(nombre, OK, "Desactivado (AVISO_BOTES_CERCANOS=false)", bloqueante=False)
+    detalle = (f"ACTIVO · al pasar a ALERTA_SAR, mensaje por {config.CANAL} (sin llamadas) a viajes activos a "
+               f"≤ {config.RADIO_AVISO_BOTES_MN:g} mn de la última posición, solo TELEFONOS_PERMITIDOS "
+               f"({len(config.TELEFONOS_PERMITIDOS)}); los viajes fantasma nunca reciben mensajes")
+    if not config.TELEFONOS_PERMITIDOS:
+        return _check(nombre, AVISO, detalle + " · TELEFONOS_PERMITIDOS vacío: no se avisará a nadie", bloqueante=False)
+    return _check(nombre, OK, detalle, bloqueante=False)
+
+
 def check_twilio() -> dict:
     if config.CANAL != "whatsapp":
         return _check("Credenciales Twilio", OK, f"No se usan para mensajes (CANAL={config.CANAL})", bloqueante=False)
@@ -201,13 +218,12 @@ ELEVENLABS_API = "https://api.elevenlabs.io"
 
 def check_elevenlabs() -> dict:
     """Credenciales presentes y, en modo lectura (solo GET), que funcionen: permiso de convai en la clave,
-    phone number existente (Twilio, outbound, con agente asignado) y los agentes configurados."""
+    phone number existente (Twilio, outbound, con agente asignado) y los dos agentes."""
     faltan = _faltan(
         ("ELEVENLABS_API_KEY", config.ELEVENLABS_API_KEY),
         ("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID),
         ("ELEVENLABS_PHONE_NUMBER_ID", config.ELEVENLABS_PHONE_NUMBER_ID),
         ("ELEVENLABS_FAMILY_AGENT_ID", os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")),
-        ("ELEVENLABS_ASSISTANCE_AGENT_ID", config.ELEVENLABS_ASSISTANCE_AGENT_ID),
     )
     nombre = "Credenciales ElevenLabs"
     if faltan:
@@ -254,12 +270,7 @@ def _validar_elevenlabs() -> tuple[list[str], str]:
             if not numero.get("assigned_agent"):
                 problemas.append("El número no tiene agente asignado")
         nombres = {}
-        agentes_configurados = [
-            ("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID),
-            ("ELEVENLABS_FAMILY_AGENT_ID", familia),
-            ("ELEVENLABS_ASSISTANCE_AGENT_ID", config.ELEVENLABS_ASSISTANCE_AGENT_ID),
-        ]
-        for var, agente in agentes_configurados:
+        for var, agente in (("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID), ("ELEVENLABS_FAMILY_AGENT_ID", familia)):
             st, a = get(f"/v1/convai/agents/{agente}")
             if st == 200:
                 nombres[var] = a.get("name") or agente
@@ -270,8 +281,7 @@ def _validar_elevenlabs() -> tuple[list[str], str]:
     asignado = (numero or {}).get("assigned_agent") or {}
     info = (f"Número {numero.get('phone_number')} ({numero.get('provider')}, outbound) con agente "
             f"'{asignado.get('agent_name') or asignado.get('agent_id')}' · pescador '{nombres.get('ELEVENLABS_AGENT_ID')}'"
-            f" · familia '{nombres.get('ELEVENLABS_FAMILY_AGENT_ID')}'"
-            f" · asistencia '{nombres.get('ELEVENLABS_ASSISTANCE_AGENT_ID')}'") if numero else ""
+            f" · familia '{nombres.get('ELEVENLABS_FAMILY_AGENT_ID')}'") if numero else ""
     return problemas, info
 
 
@@ -378,7 +388,7 @@ def preflight() -> dict:
                "transcripcion": pool.submit(check_transcripcion), "variables": pool.submit(check_variables_agentes)}
         checks = [
             check_modo(), check_db(), check_scheduler(), check_reloj(), red["canal"].result(),
-            check_piloto_contactos(), check_llamadas(), check_twilio(), red["elevenlabs"].result(),
+            check_piloto_contactos(), check_llamadas(), check_aviso_botes(), check_twilio(), red["elevenlabs"].result(),
             red["variables"].result(),
             red["transcripcion"].result(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),

@@ -25,11 +25,7 @@ def _get(ruta: str) -> dict:  # punto único de red (los tests lo reemplazan)
 
 
 def agentes() -> dict[str, str]:
-    return {
-        "pescador": config.ELEVENLABS_AGENT_ID,
-        "familia": os.getenv("ELEVENLABS_FAMILY_AGENT_ID", ""),
-        "asistencia": config.ELEVENLABS_ASSISTANCE_AGENT_ID,
-    }
+    return {"pescador": config.ELEVENLABS_AGENT_ID, "familia": os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")}
 
 
 def variables_en(obj) -> set[str]:

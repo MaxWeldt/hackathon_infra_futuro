@@ -90,31 +90,6 @@ def test_llamar_familia_falla_si_no_hay_agente_configurado(monkeypatch):
         notificaciones.llamar(RECIPIENT, "familia", {})
 
 
-def test_llamar_asistencia_usa_su_agente_dedicado(monkeypatch):
-    response = Mock()
-    response.json.return_value = {"conversation_id": "c1"}
-    post = Mock(return_value=response)
-    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", [RECIPIENT])
-    monkeypatch.setattr(config, "ELEVENLABS_ASSISTANCE_AGENT_ID", "assistance-agent")
-    monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "test-api-key")
-    monkeypatch.setattr(config, "ELEVENLABS_PHONE_NUMBER_ID", "twilio-number-id")
-    monkeypatch.setattr(notificaciones.httpx, "post", post)
-
-    call_id = notificaciones.llamar(RECIPIENT, "asistencia", {"viaje_id": 12, "modo": "asistencia"})
-    assert call_id == "c1"
-    assert post.call_args.kwargs["json"]["agent_id"] == "assistance-agent"
-    variables = post.call_args.kwargs["json"]["conversation_initiation_client_data"]["dynamic_variables"]
-    assert variables["modo"] == "asistencia"
-
-
-def test_llamar_asistencia_falla_si_no_hay_agente_configurado(monkeypatch):
-    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", [RECIPIENT])
-    monkeypatch.setattr(config, "ELEVENLABS_ASSISTANCE_AGENT_ID", "")
-
-    with pytest.raises(RuntimeError, match="agente de ElevenLabs"):
-        notificaciones.llamar(RECIPIENT, "asistencia", {})
-
-
 def test_avisar_contactos_llama_a_familia_pero_no_al_sindicato(monkeypatch):
     from backend.servicios import viajes
 

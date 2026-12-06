@@ -47,7 +47,6 @@ ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 ELEVENLABS_AGENT_ID = os.getenv("ELEVENLABS_AGENT_ID", "")
 ELEVENLABS_PHONE_NUMBER_ID = os.getenv("ELEVENLABS_PHONE_NUMBER_ID", "")
 ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "")
-ELEVENLABS_ASSISTANCE_AGENT_ID = os.getenv("ELEVENLABS_ASSISTANCE_AGENT_ID", "")
 
 VELUM_API_KEY = os.getenv("VELUM_API_KEY", "")
 VELUM_BASE_URL = os.getenv("VELUM_BASE_URL", "")
@@ -127,15 +126,21 @@ PILOTO_CONTACTOS: list[str] = [
     n for n in (normalizar_telefono(x) for x in os.getenv("PILOTO_CONTACTOS", "").split(",")) if n
 ]
 PILOTO_LLAMAR_PESCADOR = os.getenv("PILOTO_LLAMAR_PESCADOR", "true").strip().lower() == "true"
-PILOTO_LLAMAR_EMBARCACIONES_CERCANAS = (
-    os.getenv("PILOTO_LLAMAR_EMBARCACIONES_CERCANAS", "false").strip().lower() == "true"
-)
 if MODO_PILOTO:
     DEMO_SPEED = 1.0  # reloj real (hora de Chile)
     INTERVALO_CHECKIN_MIN_DEFAULT = 120  # minutos reales
     GRACIA_CHECKIN_MIN = 45
     GRACIA_ETA_MIN = 60
     TELEFONO_SINDICATO = PILOTO_CONTACTOS[0] if PILOTO_CONTACTOS else ""
+
+# ---- Aviso a botes cercanos (al pasar a ALERTA_SAR) -------------------------------------------------
+# Solo MENSAJE (nunca llamada), por el canal activo, a pescadores con viaje activo a ≤ RADIO_AVISO_BOTES_MN
+# millas náuticas de la última posición de la embarcación en alerta y que estén en TELEFONOS_PERMITIDOS.
+# Los viajes fantasma se listan (mapa) pero nunca reciben mensajes. En MODO_PILOTO queda SIEMPRE apagado
+# (nunca se alerta a pescadores reales), aunque el .env diga true (viajes.py lo vuelve a revisar al enviar).
+AVISO_BOTES_CERCANOS_PEDIDO = os.getenv("AVISO_BOTES_CERCANOS", "false").strip().lower() == "true"
+AVISO_BOTES_CERCANOS = AVISO_BOTES_CERCANOS_PEDIDO and not MODO_PILOTO
+RADIO_AVISO_BOTES_MN = float(os.getenv("RADIO_AVISO_BOTES_MN", "10") or 10)
 
 # Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).
 # PLACEHOLDERS: validar con IAMSAR / OpenDrift Leeway (Rafa).

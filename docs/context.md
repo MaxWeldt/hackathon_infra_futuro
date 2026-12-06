@@ -102,18 +102,18 @@ Fuentes:
 ### Nice to have (solo si el MVP está listo)
 - Aviso proactivo de empeoramiento del pronóstico durante la salida.
 - Estado oficial de puertos (cierres de Capitanía) vía Firecrawl.
-- Al escalar a ALERTA_SAR, llamar a patrones de viajes EN_MAR con posición informada hace ≤30 min y a <1 milla
-  náutica. No se contactan posiciones fantasma ni embarcaciones con ubicación antigua.
+- Aviso a botes cercanos (implementado, apagado por defecto: `AVISO_BOTES_CERCANOS`). Ver abajo.
 - Paquete SAR en PDF.
 - Múltiples caletas o multi-tenant.
 
-La llamada de apoyo usa el agente ElevenLabs `ELEVENLABS_ASSISTANCE_AGENT_ID` y la herramienta compartida
-`resultado_llamada`. Su guion identifica la embarcación en alerta, pregunta si pueden ayudar, aclara que pueden
-negarse y que no deben exponerse a condiciones inseguras. En piloto, las llamadas están desactivadas por defecto:
-solo activarlas con `PILOTO_LLAMAR_EMBARCACIONES_CERCANAS=true` y números autorizados en `TELEFONOS_PERMITIDOS`.
-Guion sugerido: «Hola, {{nombre}}. La embarcación {{embarcacion_alerta}}, de {{pescador_alerta}}, está en alerta
-en {{zona}}, a {{distancia_mn}} millas náuticas de ustedes. ¿Están en condiciones seguras de acercarse a ayudar?
-Pueden decir que no; no salgan ni se expongan si las condiciones no son seguras».
+**Aviso a botes cercanos.** Al pasar a ALERTA_SAR, si `AVISO_BOTES_CERCANOS=true`, se manda un MENSAJE
+(nunca una llamada) por el canal activo (Telegram o WhatsApp) a los pescadores con viaje activo (EN_MAR,
+ATRASADO o LLAMANDO) a ≤ `RADIO_AVISO_BOTES_MN` millas náuticas (10 por defecto) de la última posición de la
+embarcación en alerta (o de su zona declarada si nunca mandó ubicación), y solo si su número está en
+`TELEFONOS_PERMITIDOS`. Los viajes fantasma aparecen en la lista (para el mapa) pero nunca reciben mensajes.
+Con `MODO_PILOTO=true` queda SIEMPRE desactivado: nunca se alerta a pescadores reales. Cada aviso deja el
+evento `aviso_botes_cercanos` (`cercanos`: cada bote dentro del radio con distancia, posición, si es fantasma,
+si se le avisó y por qué no; `avisados`: a quién se le mandó), también cuando no hay nadie cerca.
 
 ### Fuera de alcance (decirlo en el pitch como "próximos pasos")
 - Integración con radio VHF, AIS o dispositivos satelitales.

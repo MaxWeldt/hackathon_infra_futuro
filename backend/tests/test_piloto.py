@@ -233,17 +233,6 @@ def test_nunca_se_llama_fuera_del_equipo(pil, monkeypatch, llamadas_reales):
     assert envios.permiso_piloto(EQUIPO[1], "familia")[0] is True
 
 
-def test_llamadas_de_apoyo_en_piloto_exigen_opt_in_y_lista_blanca(pil, monkeypatch):
-    candidato = "+56933333333"
-    monkeypatch.setattr(config, "PILOTO_CONTACTOS", [candidato])
-    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", [candidato])
-    monkeypatch.setattr(config, "NUMEROS_PERMITIDOS", {candidato})
-    assert envios.permiso_piloto(candidato, "asistencia")[0] is False
-    monkeypatch.setattr(config, "PILOTO_LLAMAR_EMBARCACIONES_CERCANAS", True)
-    assert envios.permiso_piloto(candidato, "asistencia")[0] is True
-    assert envios.permiso_piloto("+56933333334", "asistencia")[0] is False
-
-
 def test_llamar_al_pescador_lo_habilita_en_el_transporte(pil):
     _contacto(4242, JOSE)
     config.TELEFONOS_PERMITIDOS.remove(ROSA)

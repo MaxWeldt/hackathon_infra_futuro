@@ -92,14 +92,13 @@ def test_cuota_agotada_bloquea(pf, monkeypatch):
 
 
 # ------------------------------------------------------------------ ElevenLabs (solo GET)
-NUM_ID, AG_P, AG_F, AG_A = "phnum_1", "agent_p", "agent_f", "agent_a"
+NUM_ID, AG_P, AG_F = "phnum_1", "agent_p", "agent_f"
 
 
-def _eleven(monkeypatch, numeros=None, status_numeros=200, agentes=(AG_P, AG_F, AG_A)):
+def _eleven(monkeypatch, numeros=None, status_numeros=200, agentes=(AG_P, AG_F)):
     monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "sk_test")
     monkeypatch.setattr(config, "ELEVENLABS_AGENT_ID", AG_P)
     monkeypatch.setattr(config, "ELEVENLABS_PHONE_NUMBER_ID", NUM_ID)
-    monkeypatch.setattr(config, "ELEVENLABS_ASSISTANCE_AGENT_ID", AG_A)
     monkeypatch.setenv("ELEVENLABS_FAMILY_AGENT_ID", AG_F)
     if numeros is None:
         numeros = [{"phone_number_id": NUM_ID, "phone_number": "+15550001", "provider": "twilio",
@@ -124,7 +123,7 @@ def test_elevenlabs_ok(pf, monkeypatch):
     c = preflight.check_elevenlabs()
     assert c["estado"] == "✅", c["detalle"]
     assert "+15550001" in c["detalle"] and "twilio" in c["detalle"] and "Pescador" in c["detalle"]
-    assert all(k == "sk_test" for _, k in vistos) and len(vistos) == 4  # solo GET: número + 3 agentes
+    assert all(k == "sk_test" for _, k in vistos) and len(vistos) == 3  # solo GET: números + 2 agentes
 
 
 def test_elevenlabs_sin_permiso_convai_bloquea_con_llamadas_reales(pf, monkeypatch):
@@ -137,15 +136,52 @@ def test_elevenlabs_sin_permiso_convai_bloquea_con_llamadas_reales(pf, monkeypat
 
 
 @pytest.mark.parametrize("numeros, agentes, esperado", [
-    ([], (AG_P, AG_F, AG_A), "PHONE_NUMBER_ID no existe"),
+    ([], (AG_P, AG_F), "PHONE_NUMBER_ID no existe"),
     ([{"phone_number_id": NUM_ID, "provider": "sip_trunk", "supports_outbound": True,
-       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F, AG_A), "no Twilio"),
+       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F), "no Twilio"),
     ([{"phone_number_id": NUM_ID, "provider": "twilio", "supports_outbound": False,
-       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F, AG_A), "salientes"),
-    ([{"phone_number_id": NUM_ID, "provider": "twilio", "assigned_agent": None}], (AG_P, AG_F, AG_A), "no tiene agente asignado"),
-    (None, (AG_P, AG_A), "ELEVENLABS_FAMILY_AGENT_ID no existe"),
+       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F), "salientes"),
+    ([{"phone_number_id": NUM_ID, "provider": "twilio", "assigned_agent": None}], (AG_P, AG_F), "no tiene agente asignado"),
+    (None, (AG_P,), "ELEVENLABS_FAMILY_AGENT_ID no existe"),
 ])
 def test_elevenlabs_detecta_cada_problema(pf, monkeypatch, numeros, agentes, esperado):
     _eleven(monkeypatch, numeros=numeros, agentes=agentes)
     c = preflight.check_elevenlabs()
     assert c["estado"] == "⚠️" and esperado.lower() in c["detalle"].lower(), c["detalle"]
+
+
+# ------------------------------------------------------------------ aviso a botes cercanos (no bloquea)
+def test_aviso_botes_visible_en_preflight(pf, monkeypatch):
+    c, = [c for c in preflight.preflight()["checks"] if c["check"] == "Aviso a botes cercanos"]
+    assert "AVISO_BOTES_CERCANOS=false" in c["detalle"] and not c["bloqueante"]
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    monkeypatch.setattr(config, "RADIO_AVISO_BOTES_MN", 7.5)
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", ["+56900000002"])
+    c = preflight.check_aviso_botes()
+    assert c["estado"] == "✅" and "ACTIVO" in c["detalle"] and "7.5 mn" in c["detalle"] and "sin llamadas" in c["detalle"]
+
+
+def test_aviso_botes_siempre_desactivado_en_piloto(pf, monkeypatch):
+    monkeypatch.setattr(config, "MODO_PILOTO", True)
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS_PEDIDO", True)
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    c = preflight.check_aviso_botes()
+    assert "DESACTIVADO" in c["detalle"] and "MODO_PILOTO" in c["detalle"] and "se ignora" in c["detalle"]
+
+
+def test_config_apaga_aviso_botes_en_piloto(monkeypatch):
+    import importlib
+    antes = dict(vars(config))
+    monkeypatch.setenv("MODO_PILOTO", "true")
+    monkeypatch.setenv("AVISO_BOTES_CERCANOS", "true")
+    monkeypatch.setenv("RADIO_AVISO_BOTES_MN", "4")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    try:
+        importlib.reload(config)
+        assert config.AVISO_BOTES_CERCANOS_PEDIDO is True and config.AVISO_BOTES_CERCANOS is False
+        assert config.RADIO_AVISO_BOTES_MN == 4.0
+        monkeypatch.setenv("MODO_PILOTO", "false")
+        importlib.reload(config)
+        assert config.AVISO_BOTES_CERCANOS is True
+    finally:
+        vars(config).update(antes)
