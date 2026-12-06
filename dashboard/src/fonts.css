@@ -1,14 +1,8 @@
-/* Fuentes de la consola, autohospedadas (WOFF2 de Google Fonts, licencia OFL).
-   Zilla Slab (slab sobria) para la interfaz; Cinzel ≈ Copperplate (mayúsculas grabadas) para los títulos de aviso. */
-@font-face {
-  font-family: "Zilla Slab"; font-style: normal; font-weight: 400; font-display: swap;
-  src: url("./assets/fonts/zilla-slab-400-latin.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Zilla Slab"; font-style: normal; font-weight: 700; font-display: swap;
-  src: url("./assets/fonts/zilla-slab-700-latin.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Cinzel"; font-style: normal; font-weight: 400 900; font-display: swap;
-  src: url("./assets/fonts/cinzel-latin.woff2") format("woff2");
-}
+/* Fuentes de la consola (diseño "Puente", docs/diseño/MenuPuente.dc.html), autohospedadas (Google Fonts, OFL).
+   Barlow para el texto; Barlow Semi Condensed para títulos, nombres de botes y avisos. */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("./assets/fonts/barlow-400-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-display: swap; src: url("./assets/fonts/barlow-500-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("./assets/fonts/barlow-600-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 500; font-display: swap; src: url("./assets/fonts/barlow-semi-condensed-500-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url("./assets/fonts/barlow-semi-condensed-600-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-display: swap; src: url("./assets/fonts/barlow-semi-condensed-700-latin.woff2") format("woff2"); }
