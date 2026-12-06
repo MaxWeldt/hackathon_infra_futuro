@@ -126,5 +126,17 @@ def alerta_sindicato(viaje, sar_url: str) -> str:
     return f"Alerta: embarcación sin contacto. Datos para búsqueda: {sar_url}"
 
 
+def aviso_bote_cercano(viaje, pescador_alerta: str, embarcacion_alerta: str, distancia_mn: float,
+                       motivo: str = "silencio") -> str:
+    """Aviso (solo mensaje) a un pescador cercano cuando otra embarcación entra en alerta (ALERTA_CALETA).
+    motivo: "emergencia" (la declararon por mensaje) o "silencio" (sin contacto)."""
+    que = "declaró una emergencia" if motivo == "emergencia" else "está en alerta, sin contacto"
+    emb = f"«{embarcacion_alerta}»" if embarcacion_alerta else "una embarcación"
+    de = f" de {pescador_alerta}" if pescador_alerta else ""
+    return (f"Aviso Pirigüín: la embarcación {emb}{de} {que}, cerca de "
+            f"{viaje.zona_desc} (a unas {_num(distancia_mn)} millas de ustedes). Si la ven o saben algo, "
+            "avisen por radio (canal 16) o a la Armada (137). No se expongan si las condiciones no son seguras.")
+
+
 def bienvenida_regreso(viaje) -> str:
     return "Bienvenido de vuelta. Viaje cerrado."
