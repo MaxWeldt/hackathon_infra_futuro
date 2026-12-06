@@ -26,7 +26,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import ESTADOS_ACTIVOS, Caleta, Embarcacion, Estado, Pescador, Viaje
-from backend.servicios import envios, externos, mensajes, parser_llm, stt_tts, viajes
+from backend.servicios import envios, externos, mensajes, parser_llm, stt_tts, transcripcion, viajes
 
 router = APIRouter(prefix="/webhooks")
 log = logging.getLogger(__name__)
@@ -174,7 +174,9 @@ def _texto_de(body: str, num_media: int, media_url: str | None, content_type: st
     texto = (body or "").strip()
     if num_media and media_url and (content_type or "").startswith("audio"):
         try:
-            transcrito = externos.llamar(externos.STT_TTS, "transcribir", stt_tts.transcribir, media_url, content_type)
+            # Piloto (o TRANSCRIPCION=groq): Whisper real. Nunca el mock de stt_tts con pescadores reales.
+            fn = transcripcion.transcribir if transcripcion.activa() else stt_tts.transcribir
+            transcrito = externos.llamar(externos.STT_TTS, "transcribir", fn, media_url, content_type)
             print(f"[WA] transcripción: {transcrito!r}")
             texto = f"{texto} {transcrito}".strip()
         except Exception as e:  # noqa: BLE001

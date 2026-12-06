@@ -146,7 +146,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
             v.deriva_json = json.dumps(res, default=str)
             s.add(v)
             _evento(s, v.id, "deriva", lat=lat, lon=lon, t0=t0)
-        texto = mensajes.alerta_familia(v)
+        texto = alerta_equipo(s, v) if config.MODO_PILOTO else mensajes.alerta_familia(v)
         res = _accion(s, v, "avisar_contactos", envios.avisar_contactos, v.id, texto, llamar_tambien=True)
         _evento(s, v.id, "alerta_contactos", texto=texto, resultados=res)
         _errores_de_avisos(s, v, res, "avisar_contactos")
@@ -174,12 +174,35 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         _mensaje(s, v, tel, texto, "bienvenida")
 
 
+def alerta_equipo(s: Session, v: Viaje) -> str:
+    """Piloto: el aviso lo recibe el EQUIPO (no la familia), así que dice de quién se trata y dónde."""
+    p = s.get(Pescador, v.pescador_id)
+    e = s.get(Embarcacion, v.embarcacion_id)
+    ultimo = v.ultimo_contacto_ts or v.salida_ts
+    lat = v.ultima_lat if v.ultima_lat is not None else v.zona_lat
+    lon = v.ultima_lon if v.ultima_lon is not None else v.zona_lon
+    return (f"{config.NOMBRE_PRODUCTO} PILOTO · ALERTA: sin contacto con {p.nombre if p else '¿?'} "
+            f"({p.telefono_e164 if p else ''}), embarcación «{e.nombre if e else '¿?'}», {v.tripulantes} a bordo, "
+            f"desde las {_hhmm(ultimo)}. Zona: {v.zona_desc}. Última posición: {lat:.4f}, {lon:.4f}. "
+            f"Viaje {v.id}: {config.PUBLIC_BASE_URL.rstrip('/')}/")
+
+
+def contactos_piloto() -> list[dict]:
+    """MODO_PILOTO: el equipo (PILOTO_CONTACTOS) en lugar de la familia; el primero hace de sindicato."""
+    return [{"nombre": f"Sindicato (equipo {config.NOMBRE_PRODUCTO})" if i == 0 else f"Equipo {config.NOMBRE_PRODUCTO}",
+             "telefono": tel, "relacion": "sindicato" if i == 0 else "equipo piloto"}
+            for i, tel in enumerate(dict.fromkeys(config.PILOTO_CONTACTOS))]
+
+
 def obtener_contactos(viaje_id: int) -> list[dict]:
     """Contactos de emergencia del pescador del viaje: [{"nombre", "telefono" (E.164), "relacion"}].
 
     Incluye al sindicato (relacion="sindicato") si TELEFONO_SINDICATO está configurado.
     Sin duplicados por teléfono. NO filtra por la lista blanca: eso lo hacen envios/notificaciones al enviar.
+    MODO_PILOTO: SIEMPRE y solo PILOTO_CONTACTOS (los contactos reales del pescador no se usan nunca).
     """
+    if config.MODO_PILOTO:
+        return contactos_piloto()
     with sesion() as s:
         v = s.get(Viaje, viaje_id)
         pescador = s.get(Pescador, v.pescador_id) if v else None

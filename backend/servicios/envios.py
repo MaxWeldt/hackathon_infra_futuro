@@ -129,14 +129,44 @@ def whatsapp(to: str, texto: str, audio_url: str | None = None) -> str:
     return ENVIADO
 
 
+def es_pescador(tel: str) -> bool:
+    with Session(db.engine) as s:
+        return s.exec(select(Pescador.id).where(Pescador.telefono_e164 == tel)).first() is not None
+
+
+def permiso_piloto(to: str, modo: str) -> tuple[bool, str]:
+    """MODO_PILOTO: solo PILOTO_CONTACTOS (y en la lista blanca) o el propio pescador (agente "pescador",
+    si PILOTO_LLAMAR_PESCADOR). Cualquier otro número: NUNCA."""
+    if to in config.PILOTO_CONTACTOS:
+        if to in config.NUMEROS_PERMITIDOS or to in config.TELEFONOS_PERMITIDOS:
+            return True, ""
+        return False, "está en PILOTO_CONTACTOS pero no en TELEFONOS_PERMITIDOS"
+    if modo == "pescador" and es_pescador(to):
+        if config.PILOTO_LLAMAR_PESCADOR:
+            return True, ""
+        return False, "PILOTO_LLAMAR_PESCADOR=false"
+    return False, "no está en PILOTO_CONTACTOS (piloto: nunca se llama a otros números)"
+
+
 def llamar(to: str, modo: str, variables: dict) -> str | None:
     """Llamada saliente (agente de ElevenLabs). Lanza si la llamada real falla.
 
+    - MODO_PILOTO → primero permiso_piloto(); si no hay permiso, no llama (ni simulada) y devuelve None.
     - LLAMADAS_REALES=false → solo imprime; devuelve un id "simulada-…" (la máquina de estados
       asume "no contestó" cuando vence ESPERA_RESULTADO_LLAMADA_MIN).
     - LLAMADAS_REALES=true y número fuera de TELEFONOS_PERMITIDOS → no llama; devuelve None.
     """
     to = config.normalizar_telefono(to)
+    if config.MODO_PILOTO:
+        permitido, motivo = permiso_piloto(to, modo)
+        if not permitido:
+            print(f"[LLAMADA omitida] {modo} -> {to}: {motivo}")
+            cuota.registrar("llamada", OMITIDO, to, f"{modo} piloto: {motivo}")
+            return None
+        if config.LLAMADAS_REALES and to not in config.TELEFONOS_PERMITIDOS:
+            # el pescador del piloto (se inscribió por Telegram): el transporte de Max exige la lista blanca
+            config.TELEFONOS_PERMITIDOS.append(to)
+            config.NUMEROS_PERMITIDOS.add(to)
     if not config.LLAMADAS_REALES:
         llamada_id = f"{PREFIJO_SIMULADA}{uuid.uuid4().hex[:8]}"
         print(f"[LLAMADA simulada] {modo} -> {to} {variables}")

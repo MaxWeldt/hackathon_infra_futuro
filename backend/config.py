@@ -10,11 +10,21 @@ load_dotenv()
 # Nombre visible del producto. Solo en textos visibles; los identificadores de código van en ASCII.
 NOMBRE_PRODUCTO = "Pirigüín"
 
+RAIZ = Path(__file__).resolve().parent.parent
+
+# MODO_PILOTO=true → piloto real en Tongoy: reloj real, pescadores reales por Telegram, contactos de
+# emergencia reemplazados por PILOTO_CONTACTOS (ver bloque "MODO PILOTO" al final y docs/piloto.md).
+MODO_PILOTO = os.getenv("MODO_PILOTO", "false").strip().lower() == "true"
+MODO = "piloto" if MODO_PILOTO else "demo"
+
 DEMO_MODE = os.getenv("DEMO_MODE", "true").lower() == "true"
 DEMO_SPEED = float(os.getenv("DEMO_SPEED", "60"))
+# Cada modo tiene su base por defecto: el piloto nunca pisa la demo (ni la demo al piloto).
 DATABASE_URL = os.getenv(
-    "DATABASE_URL", f"sqlite:///{(Path(__file__).resolve().parent.parent / 'piriguin.db').as_posix()}"
+    "DATABASE_URL",
+    f"sqlite:///{(RAIZ / ('piriguin_piloto.db' if MODO_PILOTO else 'piriguin.db')).as_posix()}",
 )
+BACKUPS_DIR = Path(os.getenv("BACKUPS_DIR", str(RAIZ / "backups")))
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
 # Dashboard compilado (npm run build en dashboard/): el backend lo sirve en "/" si existe
 DASHBOARD_DIST = Path(os.getenv("DASHBOARD_DIST", str(Path(__file__).resolve().parent.parent / "dashboard" / "dist")))
@@ -107,6 +117,26 @@ ENVIOS_LOG = Path(os.getenv("ENVIOS_LOG", str(Path(__file__).resolve().parent.pa
 if WHATSAPP_DESTINO_DEMO and WHATSAPP_DESTINO_DEMO not in TELEFONOS_PERMITIDOS:
     TELEFONOS_PERMITIDOS.append(WHATSAPP_DESTINO_DEMO)  # el destino demo está permitido por definición
 NUMEROS_PERMITIDOS: set[str] = set(TELEFONOS_PERMITIDOS)  # alias (set) para chequear con `in`
+
+# Transcripción de notas de voz: "groq" (Whisper, GROQ_API_KEY) o "stt_tts" (servicio de Max).
+# En MODO_PILOTO siempre "groq": nunca se usa una transcripción simulada con pescadores reales.
+TRANSCRIPCION = os.getenv("TRANSCRIPCION", "stt_tts").strip().lower()
+
+# ---- MODO PILOTO -------------------------------------------------------------------------------------
+# PILOTO_CONTACTOS: celulares DEL EQUIPO (E.164, separados por comas). En piloto reemplazan a los contactos
+# de emergencia de TODOS los pescadores al alertar, y el primero es el sindicato. Nunca se molesta a una
+# familia real. Las llamadas solo van a esta lista o al propio pescador (si PILOTO_LLAMAR_PESCADOR=true).
+PILOTO_CONTACTOS: list[str] = [
+    n for n in (normalizar_telefono(x) for x in os.getenv("PILOTO_CONTACTOS", "").split(",")) if n
+]
+PILOTO_LLAMAR_PESCADOR = os.getenv("PILOTO_LLAMAR_PESCADOR", "true").strip().lower() == "true"
+if MODO_PILOTO:
+    DEMO_SPEED = 1.0  # reloj real (hora de Chile)
+    INTERVALO_CHECKIN_MIN_DEFAULT = 120  # minutos reales
+    GRACIA_CHECKIN_MIN = 45
+    GRACIA_ETA_MIN = 60
+    TELEFONO_SINDICATO = PILOTO_CONTACTOS[0] if PILOTO_CONTACTOS else ""
+    TRANSCRIPCION = "groq"
 
 # Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).
 # PLACEHOLDERS: validar con IAMSAR / OpenDrift Leeway (Rafa).

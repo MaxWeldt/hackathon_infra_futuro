@@ -19,11 +19,12 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import ESTADOS_ACTIVOS, Caleta, Pescador, Viaje
-from backend.servicios import cuota, externos, parser_llm, scheduler, telegram
+from backend.servicios import cuota, externos, parser_llm, scheduler, telegram, transcripcion
 
 OK, FALLA, AVISO = "✅", "❌", "⚠️"
 TIMEOUT_RED_S = 5
 FIXTURES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures")
+GROQ_MODELOS_URL = "https://api.groq.com/openai/v1/models"
 MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 
@@ -47,9 +48,12 @@ def check_db() -> dict:
             caletas = s.exec(select(func.count()).select_from(Caleta)).one()
             viajes = s.exec(select(func.count()).select_from(Viaje)).one()
             activos = s.exec(select(func.count()).select_from(Viaje).where(Viaje.estado.in_(ESTADOS_ACTIVOS))).one()
+            pescadores = s.exec(select(func.count()).select_from(Pescador)).one()
         if not caletas:
-            return _check("Base de datos", FALLA, "Sin caletas: haga POST /api/demo/reset")
-        return _check("Base de datos", OK, f"{caletas} caletas, {viajes} viajes ({activos} activos)")
+            arreglo = "reinicie el servidor (siembra las caletas)" if config.MODO_PILOTO else "haga POST /api/demo/reset"
+            return _check("Base de datos", FALLA, f"Sin caletas: {arreglo}")
+        return _check("Base de datos", OK, f"{db.engine.url.database or db.engine.url} · {caletas} caletas, "
+                                           f"{pescadores} pescadores, {viajes} viajes ({activos} activos)")
     except Exception as e:  # noqa: BLE001
         return _check("Base de datos", FALLA, f"No responde: {e!r}")
 
@@ -69,8 +73,63 @@ def check_scheduler() -> dict:
     return _check("Scheduler", OK, f"Corriendo: {est['ticks']} ticks, último hace {hace:.1f} s")
 
 
+def check_modo() -> dict:
+    """DEMO o PILOTO. En piloto el canal tiene que ser Telegram (los pescadores reales están ahí)."""
+    if not config.MODO_PILOTO:
+        return _check("Modo", OK, "DEMO (reloj simulado, datos de demo). Piloto: MODO_PILOTO=true", bloqueante=False)
+    detalle = (f"PILOTO (Tongoy) · check-in cada {config.INTERVALO_CHECKIN_MIN_DEFAULT} min, gracia "
+               f"{config.GRACIA_CHECKIN_MIN} min, ETA + {config.GRACIA_ETA_MIN} min · controles de demo deshabilitados")
+    if config.CANAL != "telegram":
+        return _check("Modo", FALLA, detalle + f" · CANAL={config.CANAL}: en el piloto debe ser telegram")
+    return _check("Modo", OK, detalle)
+
+
+def check_piloto_contactos() -> dict:
+    """Piloto: PILOTO_CONTACTOS definido y TODO en la lista blanca (si no, nadie recibe la alerta)."""
+    if not config.MODO_PILOTO:
+        return _check("Contactos del piloto", OK, "No aplica (modo demo)", bloqueante=False)
+    if not config.PILOTO_CONTACTOS:
+        return _check("Contactos del piloto", FALLA, "PILOTO_CONTACTOS vacío: las alertas no llegarían a nadie")
+    fuera = [t for t in config.PILOTO_CONTACTOS if t not in config.TELEFONOS_PERMITIDOS]
+    if fuera:
+        return _check("Contactos del piloto", FALLA, f"No están en TELEFONOS_PERMITIDOS: {', '.join(fuera)}")
+    pescador = "se llama al pescador" if config.PILOTO_LLAMAR_PESCADOR else "NO se llama al pescador"
+    return _check("Contactos del piloto", OK,
+                  f"{len(config.PILOTO_CONTACTOS)} del equipo, todos en la lista blanca: {', '.join(config.PILOTO_CONTACTOS)}"
+                  f" · sindicato = {config.TELEFONO_SINDICATO} · {pescador} (PILOTO_LLAMAR_PESCADOR)")
+
+
+def check_transcripcion() -> dict:
+    """Notas de voz. Piloto: Groq obligatorio (nunca la transcripción simulada). Valida la clave (solo GET)."""
+    if not transcripcion.activa():
+        return _check("Transcripción de audio", AVISO, "stt_tts de Max (TRANSCRIPCION=groq para usar Whisper)",
+                      bloqueante=False)
+    if not config.GROQ_API_KEY:
+        return _check("Transcripción de audio", FALLA if config.MODO_PILOTO else AVISO,
+                      "Falta GROQ_API_KEY: las notas de voz no se pueden transcribir", bloqueante=config.MODO_PILOTO)
+    try:
+        r = _http_get(GROQ_MODELOS_URL, headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"})
+    except Exception as e:  # noqa: BLE001
+        return _check("Transcripción de audio", AVISO, f"Groq no responde ({type(e).__name__})", bloqueante=False)
+    if r.status_code in (401, 403):
+        return _check("Transcripción de audio", FALLA, f"GROQ_API_KEY rechazada ({r.status_code})",
+                      bloqueante=config.MODO_PILOTO)
+    if r.status_code != 200:
+        return _check("Transcripción de audio", AVISO, f"Groq respondió {r.status_code}", bloqueante=False)
+    modelos = {m.get("id") for m in (r.json().get("data") or [])}
+    if transcripcion.MODELO not in modelos:
+        return _check("Transcripción de audio", AVISO, f"Groq sin {transcripcion.MODELO}", bloqueante=False)
+    return _check("Transcripción de audio", OK, f"Groq {transcripcion.MODELO} (español)")
+
+
 def check_reloj() -> dict:
     ahora = reloj.a_local(reloj.ahora())
+    if config.MODO_PILOTO:
+        desfase = abs((reloj.ahora() - datetime.now(timezone.utc)).total_seconds())
+        if config.DEMO_SPEED != 1 or desfase > 60:
+            return _check("Reloj", FALLA, f"Piloto con reloj NO real: DEMO_SPEED={config.DEMO_SPEED:g}, "
+                                          f"desfase {desfase:.0f} s. Reinicie el servidor")
+        return _check("Reloj", OK, f"Hora real: {ahora:%H:%M:%S del %d/%m} (hora de Chile)")
     return _check(
         "Reloj simulado", OK,
         f"{ahora:%H:%M del %d/%m} (hora de Chile) · DEMO_SPEED={config.DEMO_SPEED:g} "
@@ -266,6 +325,11 @@ def check_cuota() -> dict:
 
 
 def check_sindicato() -> dict:
+    if config.MODO_PILOTO:
+        if config.TELEFONO_SINDICATO:
+            return _check("Sindicato (ALERTA_SAR)", OK, f"{config.TELEFONO_SINDICATO} (primero de PILOTO_CONTACTOS)",
+                          bloqueante=False)
+        return _check("Sindicato (ALERTA_SAR)", FALLA, "Piloto sin PILOTO_CONTACTOS: nadie recibe el Paquete SAR")
     if config.TELEFONO_SINDICATO:
         return _check("Sindicato (ALERTA_SAR)", OK, f"{config.TELEFONO_SINDICATO}", bloqueante=False)
     return _check("Sindicato (ALERTA_SAR)", AVISO, "TELEFONO_SINDICATO vacío: el Paquete SAR va a los contactos",
@@ -294,17 +358,21 @@ def check_errores_externos() -> dict:
 
 # ------------------------------------------------------------------ resultado
 def preflight() -> dict:
-    with ThreadPoolExecutor(max_workers=4) as pool:  # los checks de red en paralelo
+    with ThreadPoolExecutor(max_workers=5) as pool:  # los checks de red en paralelo
         red = {"open_meteo": pool.submit(check_open_meteo), "public_url": pool.submit(check_public_url),
-               "elevenlabs": pool.submit(check_elevenlabs), "canal": pool.submit(check_canal)}
+               "elevenlabs": pool.submit(check_elevenlabs), "canal": pool.submit(check_canal),
+               "transcripcion": pool.submit(check_transcripcion)}
         checks = [
-            check_db(), check_scheduler(), check_reloj(), red["canal"].result(), check_llamadas(),
-            check_twilio(), red["elevenlabs"].result(), check_velum(),
+            check_modo(), check_db(), check_scheduler(), check_reloj(), red["canal"].result(),
+            check_piloto_contactos(), check_llamadas(), check_twilio(), red["elevenlabs"].result(),
+            red["transcripcion"].result(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
             check_cuota(), check_sindicato(), check_dashboard(), check_errores_externos(),
         ]
     bloqueantes = [c for c in checks if c["bloqueante"] and not c["ok"]]
     return {
+        "modo": config.MODO,
+        "hora_real": datetime.now(reloj.zona_horaria()).isoformat(timespec="seconds"),
         "listo": not bloqueantes,
         "resumen": (f"{sum(c['estado'] == OK for c in checks)} {OK} · {sum(c['estado'] == AVISO for c in checks)} {AVISO}"
                     f" · {sum(c['estado'] == FALLA for c in checks)} {FALLA}"),

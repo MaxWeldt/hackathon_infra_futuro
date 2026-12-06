@@ -14,8 +14,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from backend import config, db
-from backend.routers import api, audio, demo, deriva, riesgo
+from backend import config, db, reloj
+from backend.routers import api, audio, demo, deriva, piloto, riesgo
 from backend.seed import seed
 from backend.servicios import scheduler
 from backend.webhooks import llamadas, telegram, whatsapp
@@ -24,12 +24,15 @@ from backend.webhooks import llamadas, telegram, whatsapp
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     db.init_db()  # crea las tablas si no existen
-    seed(reset=False)  # siembra datos de demo solo si la DB está vacía
+    seed(reset=False)  # siembra solo si la DB está vacía (piloto: solo caletas)
+    if config.MODO_PILOTO:
+        reloj.reset()  # reloj real: ahora mismo, DEMO_SPEED=1
     tarea = asyncio.create_task(scheduler.loop()) if config.SCHEDULER_ACTIVO else None
     if not (config.DASHBOARD_DIST / "index.html").is_file():
         print(f"[{config.NOMBRE_PRODUCTO}] dashboard sin compilar ({config.DASHBOARD_DIST} no existe): "
               f"solo API. Ver README → 'Dashboard compilado'")
-    print(f"[{config.NOMBRE_PRODUCTO}] backend listo (DEMO_SPEED={config.DEMO_SPEED}, scheduler={config.SCHEDULER_ACTIVO})")
+    print(f"[{config.NOMBRE_PRODUCTO}] backend listo · MODO {config.MODO.upper()} · DEMO_SPEED={config.DEMO_SPEED:g}"
+          f" · scheduler={config.SCHEDULER_ACTIVO} · base={db.engine.url}")
     yield
     if tarea:
         tarea.cancel()
@@ -53,7 +56,7 @@ STATIC_DIR = Path(__file__).parent / "static"
 (STATIC_DIR / "audio").mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
 
-for r in (api.router, audio.router, demo.router, riesgo.router, deriva.router, whatsapp.router, telegram.router, llamadas.router):
+for r in (api.router, audio.router, demo.router, piloto.router, riesgo.router, deriva.router, whatsapp.router, telegram.router, llamadas.router):
     app.include_router(r)
 
 

@@ -7,3 +7,4 @@ node_modules/
 backend/static/audio/*
 !backend/static/audio/.gitkeep
 logs/
+backups/

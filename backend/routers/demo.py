@@ -12,6 +12,12 @@ from backend.servicios import cuota, preflight, scheduler, viajes
 router = APIRouter(prefix="/api/demo")
 
 
+def _no_en_piloto(que: str) -> None:
+    """En MODO_PILOTO el reloj es real y la base tiene datos reales: los controles de demo no existen."""
+    if config.MODO_PILOTO:
+        raise HTTPException(409, f"MODO_PILOTO=true: {que} está deshabilitado (reloj real, datos reales)")
+
+
 def _chats_telegram() -> dict[str, int]:
     try:
         with Session(db.engine) as s:
@@ -28,6 +34,7 @@ def reset():
     No toca DEMO_SPEED ni el contador de cuota (la cuota de Twilio es real)."""
     from backend.webhooks import whatsapp  # import tardío: el webhook importa servicios del núcleo
 
+    _no_en_piloto("el reset")
     inicio = reloj.inicio_demo()
     with viajes.LOCK:
         chats = _chats_telegram()  # los chats de Telegram vinculados sobreviven al reset (no repetir /start)
@@ -48,6 +55,7 @@ def reset():
 def avanzar(minutos: float = Query(..., gt=0, le=24 * 60, description="Minutos simulados a adelantar")):
     """Adelanta el reloj simulado N minutos y corre un tick al tiro (p. ej. para mostrar el pedido de
     check-in sin esperar). Los plazos se cuentan desde la nueva hora: no se dispara toda la cadena de golpe."""
+    _no_en_piloto("avanzar el reloj")
     antes = reloj.ahora()
     ahora = reloj.avanzar(minutos)
     scheduler.tick()
@@ -58,6 +66,7 @@ def avanzar(minutos: float = Query(..., gt=0, le=24 * 60, description="Minutos s
 @router.post("/velocidad")
 def velocidad(x: float = Query(..., gt=0, le=3600, description="Minutos simulados por minuto real (1 = tiempo real)")):
     """Cambia DEMO_SPEED en caliente (60 para la demo, 1 para probar a velocidad normal). La hora no salta."""
+    _no_en_piloto("cambiar la velocidad")
     anterior = config.DEMO_SPEED
     ahora = reloj.fijar_velocidad(x)
     return {"ok": True, "demo_speed": config.DEMO_SPEED, "anterior": anterior,
@@ -67,6 +76,7 @@ def velocidad(x: float = Query(..., gt=0, le=3600, description="Minutos simulado
 @router.post("/simular_silencio/{viaje_id}")
 def simular_silencio(viaje_id: int):
     """Fuerza un check-in perdido: el próximo tick pasa el viaje a ATRASADO."""
+    _no_en_piloto("simular silencio")
     with viajes.LOCK, Session(db.engine) as s:
         v = s.get(Viaje, viaje_id)
         if v is None:
