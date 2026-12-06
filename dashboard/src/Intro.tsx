@@ -1,4 +1,4 @@
-// Pantalla de entrada (/bienvenida): globo con viento global en partículas → zoom a Caleta Tumbes.
+// Pantalla de entrada (/bienvenida): globo con viento global en partículas → zoom a la caleta.
 // Inspirado en earth.nullschool.net (no copia): colores y datos propios (scripts/generar_campos.py).
 import { useEffect, useRef, useState } from 'react'
 import { geoDistance, geoOrthographic, geoPath } from 'd3-geo'
@@ -6,10 +6,11 @@ import { feature } from 'topojson-client'
 import type { Topology } from 'topojson-specification'
 import land110 from 'world-atlas/land-110m.json'
 import Logo from './components/Logo'
+import { CALETA } from './geo'
 import { animar, cargarCampo } from './particulas'
 import './Intro.css'
 
-const TUMBES: [number, number] = [-73.1, -36.6] // [lon, lat]
+const CALETA_LL: [number, number] = [CALETA.lon, CALETA.lat] // [lon, lat]
 const TIERRA = feature(land110 as unknown as Topology, (land110 as unknown as Topology).objects.land)
 const PX_POR_FRAME_10MS = 1.2 // una partícula a 10 m/s avanza ~1,2 px por frame
 const DUR_MS = 2500
@@ -31,7 +32,7 @@ export default function Intro({ onFin, zoomFinal }: { onFin: () => void; zoomFin
     const dpr = Math.min(2, window.devicePixelRatio || 1)
     const proj = geoOrthographic().clipAngle(90).precision(0.5)
     const path = geoPath(proj, ctx)
-    let rot: [number, number] = [-TUMBES[0] + 120, 20] // parte mostrando el Pacífico, girando hacia Chile
+    let rot: [number, number] = [-CALETA_LL[0] + 120, 20] // parte mostrando el Pacífico, girando hacia Chile
     let radio = 0
     let arrastre: { x: number; y: number; rot: [number, number] } | null = null
     let vuelo: { t0: number; desde: [number, number]; s0: number; s1: number } | null = null
@@ -58,8 +59,8 @@ export default function Intro({ onFin, zoomFinal }: { onFin: () => void; zoomFin
         const t = Math.min(1, (ahora - vuelo.t0) / DUR_MS)
         const e = easeCubicInOut(t)
         // giro por el camino corto en longitud
-        const dl = ((-TUMBES[0] - vuelo.desde[0] + 540) % 360) - 180
-        rot = [vuelo.desde[0] + dl * e, vuelo.desde[1] + (-TUMBES[1] - vuelo.desde[1]) * e]
+        const dl = ((-CALETA_LL[0] - vuelo.desde[0] + 540) % 360) - 180
+        rot = [vuelo.desde[0] + dl * e, vuelo.desde[1] + (-CALETA_LL[1] - vuelo.desde[1]) * e]
         proj.scale(vuelo.s0 * (vuelo.s1 / vuelo.s0) ** e) // zoom geométrico: se siente parejo
         if (t === 1 && !terminado) { terminado = true; setSaliendo(true); setTimeout(onFin, 600) } // fundido al mapa
       } else if (!arrastre) {
@@ -107,7 +108,7 @@ export default function Intro({ onFin, zoomFinal }: { onFin: () => void; zoomFin
     entrar.current = () => {
       if (vuelo) return
       arrastre = null
-      vuelo = { t0: performance.now(), desde: rot, s0: proj.scale(), s1: escalaDeZoom(zoomFinal, TUMBES[1]) * dpr }
+      vuelo = { t0: performance.now(), desde: rot, s0: proj.scale(), s1: escalaDeZoom(zoomFinal, CALETA_LL[1]) * dpr }
     }
 
     return () => {
@@ -126,7 +127,7 @@ export default function Intro({ onFin, zoomFinal }: { onFin: () => void; zoomFin
       <canvas ref={capa} className="intro-canvas intro-capa" />
       <div className={`intro-tarjeta ${entrando ? 'oculta' : ''}`}>
         <Logo size={44} />
-        <p>Sindicato de Pescadores · Caleta Tumbes</p>
+        <p>Sindicato de Pescadores · Caleta {CALETA.nombre}</p>
         <button autoFocus onClick={() => { setEntrando(true); entrar.current?.() }}>Entrar</button>
       </div>
       <span className="intro-atribucion">Datos: Open-Meteo</span>

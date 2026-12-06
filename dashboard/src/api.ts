@@ -48,7 +48,8 @@ export interface ViajeDetalle extends Viaje {
   eventos: Evento[]
   riesgo: { semaforo: string | null; razon: string | null }
 }
-export interface Reloj { ahora: string; demo_speed: number }
+// modo: 'demo' | 'piloto' (backend config.MODO, en /api/reloj)
+export interface Reloj { ahora: string; demo_speed: number; modo?: string; piloto?: boolean }
 
 // GET /api/riesgo (contrato 8.3). La serie trae horas locales sin zona.
 export interface Riesgo {
@@ -101,6 +102,8 @@ export const getSar = (id: number) => (USE_MOCK ? mock.getSar(id) : req<Sar>('GE
 export const getRiesgo = (lat: number, lon: number, desde: string, hasta: string) =>
   USE_MOCK ? mock.getRiesgo() : req<Riesgo>('GET', `/api/riesgo?lat=${lat}&lon=${lon}&desde=${encodeURIComponent(desde)}&hasta=${encodeURIComponent(hasta)}`)
 export const getReloj = () => (USE_MOCK ? mock.getReloj() : req<Reloj>('GET', '/api/reloj'))
+export const esPiloto = (x: { modo?: string; piloto?: boolean } | null | undefined) =>
+  !!x && (x.piloto === true || x.modo?.toLowerCase() === 'piloto') || new URLSearchParams(location.search).has('piloto')
 export const postReset = () => (USE_MOCK ? mock.reset() : req('POST', '/api/demo/reset'))
 export const postSimularSilencio = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ATRASADO') : req('POST', `/api/demo/simular_silencio/${id}`))
 export const postEscalar = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ALERTA_SAR') : req('POST', `/api/demo/escalar/${id}`))

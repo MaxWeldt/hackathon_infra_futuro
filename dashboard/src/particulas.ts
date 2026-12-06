@@ -16,9 +16,32 @@ export async function cargarCampo(url: string): Promise<Campo | null> {
     if (!r.ok) return null
     const [U, V] = (await r.json()) as Registro[]
     const h = U.header
-    return { ...h, u: U.data, v: V.data, global: Math.round(h.nx * h.dx) >= 360 }
+    const c = { ...h, u: U.data, v: V.data, global: Math.round(h.nx * h.dx) >= 360 }
+    rellenarCosta(c, 2)
+    return c
   } catch {
     return null
+  }
+}
+
+/** Open-Meteo deja null las celdas que tocan la costa y la bilineal necesita 4 esquinas: sin esto queda una
+ *  franja de mar sin partículas. Cada pasada llena los null que tienen vecinos con dato (promedio de los 8 vecinos). */
+export function rellenarCosta(c: Campo, pasadas: number) {
+  for (let k = 0; k < pasadas; k++) {
+    const u = [...c.u], v = [...c.v]
+    for (let y = 0; y < c.ny; y++) for (let x = 0; x < c.nx; x++) {
+      const i = y * c.nx + x
+      if (c.u[i] != null) continue
+      let su = 0, sv = 0, n = 0
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const yy = y + dy, xx = x + dx
+        if (yy < 0 || yy >= c.ny || xx < 0 || xx >= c.nx) continue
+        const j = yy * c.nx + xx
+        if (c.u[j] != null && c.v[j] != null) { su += c.u[j]!; sv += c.v[j]!; n++ }
+      }
+      if (n) { u[i] = su / n; v[i] = sv / n }
+    }
+    c.u = u; c.v = v
   }
 }
 

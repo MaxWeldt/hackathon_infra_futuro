@@ -11,6 +11,7 @@ import './index.css'
 import App from './App.tsx'
 import Sar from './Sar.tsx'
 import Intro from './Intro.tsx'
+import { CALETA } from './geo.ts'
 
 // /bienvenida: globo encima del mapa ya montado; al terminar, fundido y vuelo a la caleta.
 // '/' sigue abriendo el mapa directo (para trabajar y como plan B en la demo).
@@ -18,7 +19,7 @@ function Bienvenida() {
   const [fin, setFin] = useState(false)
   return (
     <>
-      <App inicio={{ centro: [-36.6, -73.1], zoom: 10 }} volar={fin} />
+      <App inicio={{ centro: [CALETA.lat, CALETA.lon], zoom: 10 }} volar={fin} />
       {!fin && <Intro zoomFinal={10} onFin={() => setFin(true)} />}
     </>
   )

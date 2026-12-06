@@ -168,7 +168,7 @@ export default function Sar({ id }: { id: number }) {
 
         {(p.estado === 'EN_MAR' || p.estado === 'REGRESADO') && (
           <p className="ps-resuelta" role="status">
-            ✅ {p.estado === 'REGRESADO' ? 'Regresó a puerto' : 'Volvió a dar señales'}: ya no está en búsqueda.
+            ✅ Búsqueda desactivada · {p.estado === 'REGRESADO' ? 'regresó a puerto' : 'volvió a dar señales'}.
             {(() => { const e = [...eventos].reverse().find((x) => x.tipo === 'alerta_resuelta'); return e ? ` ${(e.detalle_json as { motivo?: string }).motivo ?? ''}` : '' })()}
           </p>
         )}
