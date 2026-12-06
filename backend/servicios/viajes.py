@@ -155,6 +155,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         res = _accion(s, v, "avisar_contactos", envios.avisar_contactos, v.id, texto, llamar_tambien=True)
         _evento(s, v.id, "alerta_contactos", texto=texto, resultados=res)
         _errores_de_avisos(s, v, res, "avisar_contactos")
+        _accion(s, v, "aviso_botes_cercanos", avisar_botes_cercanos, s, v)  # solo con AVISO_BOTES_CERCANOS, nunca en piloto
 
     elif estado == Estado.ALERTA_SAR:
         sar_url = sar_url_de(v.id)  # vista del dashboard (Rafa); los datos: GET /api/viajes/{id}/sar
@@ -173,7 +174,6 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
             _errores_de_avisos(s, v, res, "alerta_sindicato")
             destino, via = "contactos (TELEFONO_SINDICATO no configurado)", "contactos"
         _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto, destino=destino, via=via)
-        _accion(s, v, "aviso_botes_cercanos", avisar_botes_cercanos, s, v)  # solo con AVISO_BOTES_CERCANOS, nunca en piloto
 
     elif estado == Estado.REGRESADO and tel:
         texto = mensajes.bienvenida_regreso(v)
@@ -280,21 +280,24 @@ def _posicion(v: Viaje) -> tuple[float | None, float | None, str]:
 
 
 def avisar_botes_cercanos(s: Session, v: Viaje) -> list[dict] | None:
-    """Al pasar a ALERTA_SAR: MENSAJE (nunca llamada) a los pescadores con viaje activo a ≤ RADIO_AVISO_BOTES_MN
-    de la última posición de `v`, por el canal activo (Telegram o WhatsApp, vía envios.mensaje).
+    """Al entrar a ALERTA_CALETA (silencio o emergencia por mensaje): MENSAJE (nunca llamada) a los pescadores
+    con viaje activo a ≤ RADIO_AVISO_BOTES_MN de la última posición de `v`,
+    por el canal activo (Telegram o WhatsApp, vía envios.mensaje).
 
     - Apagado (AVISO_BOTES_CERCANOS=false) o MODO_PILOTO → no hace nada (nunca se alerta a pescadores reales).
     - Solo números en TELEFONOS_PERMITIDOS. Los viajes fantasma se listan (para el mapa) pero nunca reciben mensaje.
     - Siempre registra el evento "aviso_botes_cercanos" (también si no hay nadie cerca), con cada bote cercano,
-      si se le avisó y por qué no. Devuelve esa lista (None si está apagado).
+      si se le avisó y por qué no. Devuelve esa lista (None si está apagado o ya se avisó).
+    - Una sola vez por episodio de alerta (hasta la próxima "alerta_resuelta").
     """
-    if not config.AVISO_BOTES_CERCANOS or config.MODO_PILOTO:
+    if not config.AVISO_BOTES_CERCANOS or config.MODO_PILOTO or _botes_ya_avisados(s, v):
         return None
+    motivo_alerta = "emergencia" if _emergencia_en_curso(s, v) else "silencio"
     radio = config.RADIO_AVISO_BOTES_MN
     lat0, lon0, fuente0 = _posicion(v)
     if lat0 is None or lon0 is None:
-        _evento(s, v.id, "aviso_botes_cercanos", radio_mn=radio, cercanos=[], avisados=[],
-                motivo="sin posición de la embarcación en alerta")
+        _evento(s, v.id, "aviso_botes_cercanos", radio_mn=radio, motivo_alerta=motivo_alerta, cercanos=[],
+                avisados=[], motivo="sin posición de la embarcación en alerta")
         return []
     pescador_alerta = s.get(Pescador, v.pescador_id)
     emb_alerta = s.get(Embarcacion, v.embarcacion_id)
@@ -331,7 +334,7 @@ def avisar_botes_cercanos(s: Session, v: Viaje) -> list[dict] | None:
         else:
             vistos.add(tel)
             texto = mensajes.aviso_bote_cercano(v, pescador_alerta.nombre if pescador_alerta else "",
-                                                emb_alerta.nombre if emb_alerta else "", distancia)
+                                                emb_alerta.nombre if emb_alerta else "", distancia, motivo_alerta)
             estado = _mensaje(s, v, tel, texto, "aviso_botes_cercanos") or envios.ERROR
             r.update(canal=envios.canal_activo(), estado=estado,
                      avisado=estado in (envios.ENVIADO, envios.SIMULADO))
@@ -339,12 +342,20 @@ def avisar_botes_cercanos(s: Session, v: Viaje) -> list[dict] | None:
                 r["motivo"] = f"mensaje {estado}"
         resultados.append(r)
 
-    _evento(s, v.id, "aviso_botes_cercanos", radio_mn=radio, canal=envios.canal_activo(),
+    _evento(s, v.id, "aviso_botes_cercanos", radio_mn=radio, motivo_alerta=motivo_alerta,
+            canal=envios.canal_activo(),
             origen={"lat": lat0, "lon": lon0, "posicion": fuente0}, cercanos=resultados,
             avisados=[{"viaje_id": r["viaje_id"], "pescador": r["pescador"], "telefono": r["telefono"],
                        "canal": r["canal"], "estado": r["estado"]} for r in resultados if r["avisado"]],
             motivo=None if resultados else f"no hay botes con viaje activo a ≤ {radio:g} mn")
     return resultados
+
+
+def _botes_ya_avisados(s: Session, v: Viaje) -> bool:
+    """¿Ya salió el aviso a botes cercanos en este episodio (desde la última resolución)?"""
+    ultima = s.exec(select(func.max(Evento.id)).where(Evento.viaje_id == v.id, Evento.tipo == "alerta_resuelta")).one()
+    q = select(Evento.id).where(Evento.viaje_id == v.id, Evento.tipo == "aviso_botes_cercanos", Evento.id > (ultima or 0))
+    return s.exec(q).first() is not None
 
 
 def _emergencia_en_curso(s: Session, v: Viaje) -> bool:
@@ -559,6 +570,9 @@ def marcar_emergencia(
             s.commit()
         if _estado(v) not in ESTADOS_ALERTA:  # si ya está en alerta, no se repiten contactos ni deriva
             transicionar(v, Estado.ALERTA_CALETA, "emergencia declarada", s, detalle=detalle)
+        else:  # ya en alerta: aviso a botes cercanos si aún no salió en este episodio (una sola vez)
+            _accion(s, v, "aviso_botes_cercanos", avisar_botes_cercanos, s, v)
+            s.commit()
         if pescador and not _llamado_por_emergencia(s, v):  # además, llamar al PESCADOR (rama de emergencia)
             variables = {**_variables_llamada(s, v), "motivo": "emergencia", "detalle": detalle}
             llamada_id = _accion(s, v, "llamar_emergencia", envios.llamar_viaje, v.id, pescador.telefono_e164,
