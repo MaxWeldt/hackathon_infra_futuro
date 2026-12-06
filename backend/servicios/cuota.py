@@ -3,7 +3,7 @@
 
     fecha_hora_chile  canal  estado  telefono  n_mensajes  detalle
 
-canal: whatsapp | llamada · estado: enviado | simulado | omitido | error
+canal: whatsapp | telegram | llamada · estado: enviado | simulado | omitido | error
 Los conteos son por día REAL en hora de Chile (la cuota de Twilio corre en tiempo real, no simulado).
 Ver resumen: GET /api/demo/cuota
 """
@@ -70,6 +70,7 @@ def resumen() -> dict:
     enviados_hoy = n("whatsapp", "enviado")
     return {
         "fecha": hoy,
+        "canal": config.CANAL,
         "whatsapp_real": config.WHATSAPP_REAL,
         "llamadas_reales": config.LLAMADAS_REALES,
         "whatsapp_destino_demo": config.WHATSAPP_DESTINO_DEMO or None,
@@ -77,6 +78,10 @@ def resumen() -> dict:
         "whatsapp_simulados_hoy": n("whatsapp", "simulado"),
         "whatsapp_omitidos_hoy": n("whatsapp", "omitido"),
         "whatsapp_errores_hoy": n("whatsapp", "error"),
+        "telegram_enviados_hoy": n("telegram", "enviado"),
+        "telegram_simulados_hoy": n("telegram", "simulado"),
+        "telegram_omitidos_hoy": n("telegram", "omitido"),
+        "telegram_errores_hoy": n("telegram", "error"),
         "llamadas_hoy": n("llamada", "enviado"),
         "llamadas_simuladas_hoy": n("llamada", "simulado"),
         "llamadas_omitidas_hoy": n("llamada", "omitido"),

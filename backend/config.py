@@ -1,4 +1,5 @@
 # DUEÑO: Lucas — configuración central (cargada desde .env)
+import hashlib
 import os
 from pathlib import Path
 
@@ -17,6 +18,15 @@ DATABASE_URL = os.getenv(
 PUBLIC_BASE_URL = os.getenv("PUBLIC_BASE_URL", "http://localhost:8000")
 # Dashboard compilado (npm run build en dashboard/): el backend lo sirve en "/" si existe
 DASHBOARD_DIST = Path(os.getenv("DASHBOARD_DIST", str(Path(__file__).resolve().parent.parent / "dashboard" / "dist")))
+
+# Canal de mensajes con el pescador: "whatsapp" (Twilio) o "telegram" (bot). Las llamadas no cambian.
+CANAL = os.getenv("CANAL", "whatsapp").strip().lower()
+TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "")
+# Secreto que Telegram manda en cada update (X-Telegram-Bot-Api-Secret-Token). Si no se define,
+# se deriva del token (el mismo en el script que registra el webhook y en el servidor).
+TELEGRAM_WEBHOOK_SECRET = os.getenv("TELEGRAM_WEBHOOK_SECRET", "") or (
+    hashlib.sha256(TELEGRAM_BOT_TOKEN.encode()).hexdigest()[:32] if TELEGRAM_BOT_TOKEN else ""
+)
 
 TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID", "")
 TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN", "")

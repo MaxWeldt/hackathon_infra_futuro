@@ -21,8 +21,9 @@ from backend import config
 log = logging.getLogger(__name__)
 
 TWILIO, ELEVENLABS, OPEN_METEO, VELUM, STT_TTS = "twilio", "elevenlabs", "open_meteo", "velum", "stt_tts"
+TELEGRAM = "telegram"
 # segundos reales
-TIMEOUTS = {TWILIO: 15, ELEVENLABS: 35, OPEN_METEO: 5, VELUM: config.LLM_TIMEOUT_S + 2, STT_TTS: 25}
+TIMEOUTS = {TWILIO: 15, ELEVENLABS: 35, OPEN_METEO: 5, VELUM: config.LLM_TIMEOUT_S + 2, STT_TTS: 25, TELEGRAM: 12}
 
 _POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="externo")
 ULTIMOS_ERRORES: deque = deque(maxlen=50)

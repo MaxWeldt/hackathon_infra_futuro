@@ -18,8 +18,8 @@ from sqlalchemy import func
 from sqlmodel import Session, select
 
 from backend import config, db, reloj
-from backend.models import ESTADOS_ACTIVOS, Caleta, Viaje
-from backend.servicios import cuota, externos, parser_llm, scheduler
+from backend.models import ESTADOS_ACTIVOS, Caleta, Pescador, Viaje
+from backend.servicios import cuota, externos, parser_llm, scheduler, telegram
 
 OK, FALLA, AVISO = "✅", "❌", "⚠️"
 TIMEOUT_RED_S = 5
@@ -86,6 +86,42 @@ def check_whatsapp() -> dict:
     return _check("WhatsApp", OK, f"Real, solo a {config.WHATSAPP_DESTINO_DEMO}")
 
 
+def check_canal() -> dict:
+    """Canal activo con el pescador: WhatsApp (config y destino) o Telegram (getMe + webhook, solo lectura)."""
+    if config.CANAL == "telegram":
+        return check_telegram()
+    if config.CANAL != "whatsapp":
+        return _check("Canal", FALLA, f"CANAL={config.CANAL!r} no existe (whatsapp | telegram)")
+    return check_whatsapp()
+
+
+def check_telegram() -> dict:
+    nombre = "Canal Telegram"
+    if not config.TELEGRAM_BOT_TOKEN:
+        return _check(nombre, FALLA, "CANAL=telegram pero falta TELEGRAM_BOT_TOKEN (créelo con @BotFather)")
+    base = f"{telegram.API}/bot{config.TELEGRAM_BOT_TOKEN}"
+    try:
+        me = _http_get(f"{base}/getMe").json()
+        if not me.get("ok"):
+            return _check(nombre, FALLA, f"getMe falló: {me.get('error_code')} {me.get('description')} (¿token correcto?)")
+        info = (_http_get(f"{base}/getWebhookInfo").json() or {}).get("result") or {}
+    except Exception as e:  # noqa: BLE001
+        return _check(nombre, FALLA, f"Telegram no responde: {telegram.sin_token(repr(e))[:160]}")
+    bot = f"@{me['result'].get('username')}"
+    esperado = telegram.url_webhook()
+    if info.get("url") != esperado:
+        return _check(nombre, FALLA, f"{bot}: el webhook apunta a {info.get('url') or '(ninguno)'} y debe ser {esperado}"
+                                     " → python scripts/telegram_set_webhook.py")
+    with Session(db.engine) as s:
+        vinculados = s.exec(select(Pescador.nombre).where(Pescador.telegram_chat_id.is_not(None))).all()
+    detalle = f"{bot} · webhook ok · pescadores vinculados: {', '.join(vinculados) or 'ninguno (falta /start)'}"
+    if info.get("last_error_message"):
+        detalle += f" · último error de entrega: {info['last_error_message']}"
+    if vinculados and not info.get("last_error_message"):
+        return _check(nombre, OK, detalle)
+    return _check(nombre, AVISO, detalle, bloqueante=False)  # funciona, pero nadie hizo /start o hubo errores
+
+
 def check_llamadas() -> dict:
     if not config.LLAMADAS_REALES:
         return _check("Llamadas", AVISO, "LLAMADAS_REALES=false: se imprimen y se asume 'no contestó'", bloqueante=False)
@@ -95,6 +131,8 @@ def check_llamadas() -> dict:
 
 
 def check_twilio() -> dict:
+    if config.CANAL != "whatsapp":
+        return _check("Credenciales Twilio", OK, f"No se usan para mensajes (CANAL={config.CANAL})", bloqueante=False)
     faltan = _faltan(("TWILIO_ACCOUNT_SID", config.TWILIO_ACCOUNT_SID), ("TWILIO_AUTH_TOKEN", config.TWILIO_AUTH_TOKEN))
     if not config.TWILIO_WHATSAPP_FROM.startswith("whatsapp:+"):
         faltan.append("TWILIO_WHATSAPP_FROM (formato whatsapp:+E164)")
@@ -256,11 +294,11 @@ def check_errores_externos() -> dict:
 
 # ------------------------------------------------------------------ resultado
 def preflight() -> dict:
-    with ThreadPoolExecutor(max_workers=3) as pool:  # los checks de red en paralelo
+    with ThreadPoolExecutor(max_workers=4) as pool:  # los checks de red en paralelo
         red = {"open_meteo": pool.submit(check_open_meteo), "public_url": pool.submit(check_public_url),
-               "elevenlabs": pool.submit(check_elevenlabs)}
+               "elevenlabs": pool.submit(check_elevenlabs), "canal": pool.submit(check_canal)}
         checks = [
-            check_db(), check_scheduler(), check_reloj(), check_whatsapp(), check_llamadas(),
+            check_db(), check_scheduler(), check_reloj(), red["canal"].result(), check_llamadas(),
             check_twilio(), red["elevenlabs"].result(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
             check_cuota(), check_sindicato(), check_dashboard(), check_errores_externos(),

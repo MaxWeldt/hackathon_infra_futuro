@@ -74,6 +74,20 @@ cd ..
 Después: `uvicorn backend.main:app --port 8000` y abrir `http://localhost:8000/` (o `https://<ngrok>/sar/1`).
 Si se recompila con el backend andando, basta recargar la página (`index.html` va sin caché).
 
+## Canal Telegram (alternativa a WhatsApp)
+
+Con `CANAL=telegram`, los mensajes al pescador (respuestas, pedidos de check-in, recordatorios, bienvenida,
+instrucciones de emergencia) van por un bot de Telegram. Las llamadas no cambian. `CANAL=whatsapp` es el default.
+
+1. En Telegram, abrir **@BotFather** → `/newbot` → nombre visible (ej. `Pirigüín`) → usuario terminado en `bot`
+   (ej. `piriguin_caleta_bot`). Copiar el token que entrega.
+2. En el `.env`: `CANAL=telegram` y `TELEGRAM_BOT_TOKEN=<token>` (`TELEGRAM_WEBHOOK_SECRET` es opcional).
+3. Reiniciar uvicorn y, con ngrok corriendo y `PUBLIC_BASE_URL` actualizado: `python scripts/telegram_set_webhook.py`
+   (repetirlo si cambia la URL de ngrok). `--info` muestra el estado, `--borrar` lo quita.
+4. El pescador abre el bot, toca **/start** y luego **«📱 Compartir mi número»**: queda vinculado a su ficha
+   (el reset de la demo conserva el vínculo). Desde ahí escribe, manda notas de voz o su ubicación como en WhatsApp.
+5. `GET /api/demo/preflight` → "Canal Telegram" muestra el bot, el webhook y los pescadores vinculados.
+
 ## Flujo de ramas (detalle)
 
 - Partir siempre de `dev`: `git checkout dev && git pull origin dev && git checkout -b feat/<tarea>`.

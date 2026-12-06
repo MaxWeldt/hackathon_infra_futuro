@@ -63,7 +63,7 @@ def _tick_en_mar(s: Session, v: Viaje, ahora: datetime) -> None:
             s.commit()
             pescador = s.get(Pescador, v.pescador_id)
             if pescador:
-                viajes._whatsapp(s, v, pescador.telefono_e164, texto, "pedir_checkin")
+                viajes._mensaje(s, v, pescador.telefono_e164, texto, "pedir_checkin")
                 s.commit()
 
 

@@ -78,11 +78,12 @@ def _errores_de_avisos(s: Session, v: Viaje, resultados: list[dict] | None, acci
                                accion=accion, telefono=r.get("telefono"), relacion=r.get("relacion"))
 
 
-def _whatsapp(s: Session, v: Viaje, tel: str, texto: str, accion: str) -> str | None:
-    """WhatsApp vía envios (cuota). Si se omite (no es el destino demo), queda el evento 'whatsapp_omitido'."""
-    estado = _accion(s, v, accion, envios.whatsapp, tel, texto)
+def _mensaje(s: Session, v: Viaje, tel: str, texto: str, accion: str) -> str | None:
+    """Mensaje por el canal activo (WhatsApp o Telegram) vía envios. Si se omite, queda el evento
+    '<canal>_omitido' (whatsapp_omitido: no es el destino demo; telegram_omitido: sin chat vinculado)."""
+    estado = _accion(s, v, accion, lambda: envios.mensaje(tel, texto, s=s))
     if estado == envios.OMITIDO:
-        _evento(s, v.id, "whatsapp_omitido", to=tel, accion=accion, texto=texto)
+        _evento(s, v.id, f"{envios.canal_activo()}_omitido", to=tel, accion=accion, texto=texto)
     return estado
 
 
@@ -116,7 +117,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
 
     if estado == Estado.ATRASADO and tel:
         texto = mensajes.recordatorio(v)
-        _whatsapp(s, v, tel, texto, "recordatorio")
+        _mensaje(s, v, tel, texto, "recordatorio")
         _evento(s, v.id, "recordatorio", texto=texto)
 
     elif estado == Estado.LLAMANDO and tel:
@@ -144,9 +145,9 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         sar_url = sar_url_de(v.id)  # vista del dashboard (Rafa); los datos: GET /api/viajes/{id}/sar
         texto = mensajes.alerta_sindicato(v, sar_url)
         sindicato = config.normalizar_telefono(config.TELEFONO_SINDICATO)
-        if sindicato and envios.es_destino_demo(sindicato):  # celular del sandbox: WhatsApp con el link
-            _whatsapp(s, v, sindicato, texto, "alerta_sindicato")
-            destino, via = sindicato, "whatsapp"
+        if sindicato and envios.canal(sindicato, s) != "llamada":  # sandbox de WhatsApp o chat de Telegram: el link
+            _mensaje(s, v, sindicato, texto, "alerta_sindicato")
+            destino, via = sindicato, envios.canal_activo()
         elif sindicato:  # cualquier otro número: por llamada (no gasta cuota de WhatsApp)
             variables = {**variables_llamada_familia(v.id, texto), "sar_url": sar_url, "contacto": "Sindicato",
                          "relacion": "sindicato"}
@@ -160,7 +161,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
 
     elif estado == Estado.REGRESADO and tel:
         texto = mensajes.bienvenida_regreso(v)
-        _whatsapp(s, v, tel, texto, "bienvenida")
+        _mensaje(s, v, tel, texto, "bienvenida")
 
 
 def obtener_contactos(viaje_id: int) -> list[dict]:
@@ -311,7 +312,7 @@ def marcar_emergencia(
         pescador = s.get(Pescador, v.pescador_id)
         if pescador:
             texto = mensajes.emergencia_instrucciones()
-            _whatsapp(s, v, pescador.telefono_e164, texto, "emergencia_instrucciones")
+            _mensaje(s, v, pescador.telefono_e164, texto, "emergencia_instrucciones")
             _evento(s, v.id, "instrucciones_emergencia", texto=texto)
             s.commit()
         if _estado(v) not in ESTADOS_ALERTA:  # si ya está en alerta, no se repiten contactos ni deriva

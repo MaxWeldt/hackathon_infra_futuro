@@ -108,15 +108,16 @@ async def whatsapp(request: Request, background: BackgroundTasks):
 
 # ------------------------------------------------------------------ procesamiento
 def _enviar(tel: str, texto: str, audio_url: str | None = None, viaje_id: int | None = None) -> None:
-    """Respuesta al pescador vía envios (cuota). Si se omite y hay viaje, queda el evento 'whatsapp_omitido'."""
+    """Respuesta al pescador por el canal activo (envios.mensaje: WhatsApp o Telegram).
+    Si se omite y hay viaje, queda el evento '<canal>_omitido'."""
     try:
-        estado = envios.whatsapp(tel, texto, audio_url)
+        estado = envios.mensaje(tel, texto, audio_url)
     except Exception as e:  # noqa: BLE001
-        externos.registrar(e, viaje_id, servicio=externos.TWILIO, operacion="enviar_whatsapp", accion="respuesta")
+        externos.registrar(e, viaje_id, servicio=envios.canal_activo(), operacion="respuesta", accion="respuesta")
         return
     if estado == envios.OMITIDO and viaje_id:
         with viajes.LOCK, viajes.sesion() as s:
-            viajes._evento(s, viaje_id, "whatsapp_omitido", to=tel, accion="respuesta", texto=texto)
+            viajes._evento(s, viaje_id, f"{envios.canal_activo()}_omitido", to=tel, accion="respuesta", texto=texto)
             s.commit()
 
 

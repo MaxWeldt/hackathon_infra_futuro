@@ -2,14 +2,23 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Query
-from sqlmodel import Session
+from sqlmodel import Session, select
 
 from backend import config, db, reloj
-from backend.models import Estado, Evento, Viaje
+from backend.models import Estado, Evento, Pescador, Viaje
 from backend.seed import seed
 from backend.servicios import cuota, preflight, scheduler, viajes
 
 router = APIRouter(prefix="/api/demo")
+
+
+def _chats_telegram() -> dict[str, int]:
+    try:
+        with Session(db.engine) as s:
+            return {p.telefono_e164: p.telegram_chat_id
+                    for p in s.exec(select(Pescador).where(Pescador.telegram_chat_id.is_not(None))).all()}
+    except Exception:  # noqa: BLE001 — DB vacía o con el esquema anterior: no hay chats que conservar
+        return {}
 
 
 @router.post("/reset")
@@ -21,7 +30,14 @@ def reset():
 
     inicio = reloj.inicio_demo()
     with viajes.LOCK:
+        chats = _chats_telegram()  # los chats de Telegram vinculados sobreviven al reset (no repetir /start)
         seed(reset=True, ahora=inicio)
+        if chats:
+            with Session(db.engine) as s:
+                for p in s.exec(select(Pescador).where(Pescador.telefono_e164.in_(list(chats)))).all():
+                    p.telegram_chat_id = chats[p.telefono_e164]
+                    s.add(p)
+                s.commit()
         whatsapp.BORRADORES.clear()
         reloj.reset(inicio)
     return {"ok": True, "ahora": reloj.a_local(reloj.ahora()).isoformat(timespec="seconds"),
