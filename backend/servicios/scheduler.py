@@ -12,6 +12,7 @@ Protección contra dobles disparos:
 """
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
@@ -98,13 +99,25 @@ def tick() -> None:
                 s.rollback()
 
 
+# Estado del loop de fondo (lo lee el preflight): tiempos en segundos REALES (time.time()).
+ESTADO = {"corriendo": False, "ultimo_tick": None, "ticks": 0, "ultimo_error": None}
+
+
 async def loop() -> None:
     """Tarea de fondo: tick cada TICK_SEGUNDOS reales, sin bloquear el event loop."""
-    while True:
-        try:
-            await asyncio.to_thread(tick)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            log.exception("tick falló")
-        await asyncio.sleep(config.TICK_SEGUNDOS)
+    ESTADO["corriendo"] = True
+    try:
+        while True:
+            try:
+                await asyncio.to_thread(tick)
+                ESTADO["ultimo_error"] = None
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.exception("tick falló")
+                ESTADO["ultimo_error"] = repr(e)
+            ESTADO["ultimo_tick"] = time.time()
+            ESTADO["ticks"] += 1
+            await asyncio.sleep(config.TICK_SEGUNDOS)
+    finally:
+        ESTADO["corriendo"] = False

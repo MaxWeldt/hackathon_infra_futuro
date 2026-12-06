@@ -1,0 +1,194 @@
+# DUEÑO: Lucas — checklist antes de la demo (GET /api/demo/preflight)
+"""Revisa que todo esté listo SIN enviar mensajes ni hacer llamadas.
+
+Cada check: {"check", "estado": ✅|❌|⚠️, "ok", "bloqueante", "detalle"}.
+- ❌ en un check bloqueante → "listo": false (la demo va a fallar).
+- ⚠️ = funciona, pero en modo degradado (simulado, fixture, regex...).
+Los checks de red (Open-Meteo y PUBLIC_BASE_URL) corren en paralelo, con 5 s de timeout cada uno.
+"""
+import os
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlparse
+
+import httpx
+from sqlalchemy import func
+from sqlmodel import Session, select
+
+from backend import config, db, reloj
+from backend.models import ESTADOS_ACTIVOS, Caleta, Viaje
+from backend.servicios import cuota, parser_llm, scheduler
+
+OK, FALLA, AVISO = "✅", "❌", "⚠️"
+TIMEOUT_RED_S = 5
+FIXTURES = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fixtures")
+MARINE_URL = "https://marine-api.open-meteo.com/v1/marine"
+FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
+
+
+def _http_get(url: str, **kwargs) -> httpx.Response:  # punto único de red (los tests lo reemplazan)
+    return httpx.get(url, timeout=TIMEOUT_RED_S, **kwargs)
+
+
+def _check(nombre: str, estado: str, detalle: str, bloqueante: bool = True) -> dict:
+    return {"check": nombre, "estado": estado, "ok": estado != FALLA, "bloqueante": bloqueante, "detalle": detalle}
+
+
+def _faltan(*nombres_valores) -> list[str]:
+    return [n for n, v in nombres_valores if not v]
+
+
+# ------------------------------------------------------------------ checks
+def check_db() -> dict:
+    try:
+        with Session(db.engine) as s:
+            caletas = s.exec(select(func.count()).select_from(Caleta)).one()
+            viajes = s.exec(select(func.count()).select_from(Viaje)).one()
+            activos = s.exec(select(func.count()).select_from(Viaje).where(Viaje.estado.in_(ESTADOS_ACTIVOS))).one()
+        if not caletas:
+            return _check("Base de datos", FALLA, "Sin caletas: haga POST /api/demo/reset")
+        return _check("Base de datos", OK, f"{caletas} caletas, {viajes} viajes ({activos} activos)")
+    except Exception as e:  # noqa: BLE001
+        return _check("Base de datos", FALLA, f"No responde: {e!r}")
+
+
+def check_scheduler() -> dict:
+    if not config.SCHEDULER_ACTIVO:
+        return _check("Scheduler", FALLA, "SCHEDULER_ACTIVO=false: nadie escala los viajes")
+    est = scheduler.ESTADO
+    if not est["corriendo"] or est["ultimo_tick"] is None:
+        return _check("Scheduler", FALLA, "La tarea de fondo no está corriendo")
+    hace = time.time() - est["ultimo_tick"]
+    limite = max(3 * config.TICK_SEGUNDOS, 10)
+    if hace > limite:
+        return _check("Scheduler", FALLA, f"Último tick hace {hace:.0f} s (¿colgado?)")
+    if est["ultimo_error"]:
+        return _check("Scheduler", AVISO, f"Corre, pero el último tick falló: {est['ultimo_error']}", bloqueante=False)
+    return _check("Scheduler", OK, f"Corriendo: {est['ticks']} ticks, último hace {hace:.1f} s")
+
+
+def check_reloj() -> dict:
+    ahora = reloj.a_local(reloj.ahora())
+    return _check(
+        "Reloj simulado", OK,
+        f"{ahora:%H:%M del %d/%m} (hora de Chile) · DEMO_SPEED={config.DEMO_SPEED:g} "
+        f"(1 min real = {config.DEMO_SPEED:g} min simulados)",
+    )
+
+
+def check_whatsapp() -> dict:
+    if not config.WHATSAPP_REAL:
+        return _check("WhatsApp", AVISO, "WHATSAPP_REAL=false: los mensajes solo se imprimen", bloqueante=False)
+    if not config.WHATSAPP_DESTINO_DEMO:
+        return _check("WhatsApp", FALLA, "WHATSAPP_REAL=true pero falta WHATSAPP_DESTINO_DEMO")
+    return _check("WhatsApp", OK, f"Real, solo a {config.WHATSAPP_DESTINO_DEMO}")
+
+
+def check_llamadas() -> dict:
+    if not config.LLAMADAS_REALES:
+        return _check("Llamadas", AVISO, "LLAMADAS_REALES=false: se imprimen y se asume 'no contestó'", bloqueante=False)
+    if not config.TELEFONOS_PERMITIDOS:
+        return _check("Llamadas", FALLA, "LLAMADAS_REALES=true pero TELEFONOS_PERMITIDOS está vacío")
+    return _check("Llamadas", OK, f"Reales, a {len(config.TELEFONOS_PERMITIDOS)} números permitidos")
+
+
+def check_twilio() -> dict:
+    faltan = _faltan(("TWILIO_ACCOUNT_SID", config.TWILIO_ACCOUNT_SID), ("TWILIO_AUTH_TOKEN", config.TWILIO_AUTH_TOKEN))
+    if not config.TWILIO_WHATSAPP_FROM.startswith("whatsapp:+"):
+        faltan.append("TWILIO_WHATSAPP_FROM (formato whatsapp:+E164)")
+    if not faltan:
+        return _check("Credenciales Twilio", OK, "SID, token y número de WhatsApp presentes")
+    return _check("Credenciales Twilio", FALLA if config.WHATSAPP_REAL else AVISO, "Faltan: " + ", ".join(faltan),
+                  bloqueante=config.WHATSAPP_REAL)
+
+
+def check_elevenlabs() -> dict:
+    faltan = _faltan(
+        ("ELEVENLABS_API_KEY", config.ELEVENLABS_API_KEY),
+        ("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID),
+        ("ELEVENLABS_PHONE_NUMBER_ID", config.ELEVENLABS_PHONE_NUMBER_ID),
+        ("ELEVENLABS_FAMILY_AGENT_ID", os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")),
+    )
+    if not faltan:
+        return _check("Credenciales ElevenLabs", OK, "API key, agente pescador, agente familia y phone id presentes")
+    return _check("Credenciales ElevenLabs", FALLA if config.LLAMADAS_REALES else AVISO, "Faltan: " + ", ".join(faltan),
+                  bloqueante=config.LLAMADAS_REALES)
+
+
+def check_velum() -> dict:
+    if parser_llm.llm_configurado():
+        return _check("LLM (Velum)", OK, f"Configurado: modelo {config.LLM_MODEL}", bloqueante=False)
+    return _check("LLM (Velum)", AVISO, "No configurado: el parser usa regex (funciona igual)", bloqueante=False)
+
+
+def check_open_meteo() -> dict:
+    lat, lon = -36.70, -73.25  # frente a Talcahuano
+    comun = {"latitude": lat, "longitude": lon, "forecast_days": 1}
+    try:
+        t = time.time()
+        m = _http_get(MARINE_URL, params={**comun, "hourly": "wave_height"})
+        f = _http_get(FORECAST_URL, params={**comun, "hourly": "wind_speed_10m"})
+        if m.status_code == 200 and f.status_code == 200 and "hourly" in m.json() and "hourly" in f.json():
+            return _check("Open-Meteo", OK, f"Responde ({(time.time() - t) * 1000:.0f} ms)", bloqueante=False)
+        error = f"HTTP {m.status_code}/{f.status_code}"
+    except Exception as e:  # noqa: BLE001
+        error = repr(e)
+    hay_fixtures = os.path.isdir(FIXTURES) and any(n.endswith(".json") for n in os.listdir(FIXTURES))
+    if hay_fixtures:
+        return _check("Open-Meteo", AVISO, f"No responde ({error}): se usan los fixtures guardados", bloqueante=False)
+    return _check("Open-Meteo", FALLA, f"No responde ({error}) y no hay fixtures en backend/fixtures/")
+
+
+def check_public_url() -> dict:
+    url = config.PUBLIC_BASE_URL.rstrip("/")
+    host = urlparse(url).hostname or ""
+    if host in ("localhost", "127.0.0.1", "0.0.0.0") or not url.startswith("https://"):
+        return _check("PUBLIC_BASE_URL", FALLA, f"{url}: Twilio no puede llegar (use la URL https de ngrok)")
+    try:
+        r = _http_get(f"{url}/health", headers={"ngrok-skip-browser-warning": "1"})
+        if r.status_code == 200 and r.json().get("ok") is True:
+            return _check("PUBLIC_BASE_URL", OK, f"{url}/health responde")
+        return _check("PUBLIC_BASE_URL", FALLA, f"{url}/health respondió HTTP {r.status_code}")
+    except Exception as e:  # noqa: BLE001
+        return _check("PUBLIC_BASE_URL", FALLA, f"{url} no responde: {e!r} (¿ngrok corriendo?)")
+
+
+def check_cuota() -> dict:
+    r = cuota.resumen()
+    detalle = (f"Hoy: {r['whatsapp_enviados_hoy']} WhatsApp reales, {r['llamadas_hoy']} llamadas reales"
+               f" ({r['whatsapp_simulados_hoy']} WhatsApp y {r['llamadas_simuladas_hoy']} llamadas simuladas)")
+    quedan = r["whatsapp_restantes_hoy"]
+    if quedan is None:
+        return _check("Cuota", OK, detalle + " · cuota diaria no configurada", bloqueante=False)
+    if quedan <= 0:
+        return _check("Cuota", FALLA, detalle + f" · cuota AGOTADA ({r['cuota_diaria']}/día)")
+    estado = AVISO if quedan <= 5 else OK
+    return _check("Cuota", estado, detalle + f" · quedan {quedan} de {r['cuota_diaria']}", bloqueante=False)
+
+
+def check_sindicato() -> dict:
+    if config.TELEFONO_SINDICATO:
+        return _check("Sindicato (ALERTA_SAR)", OK, f"{config.TELEFONO_SINDICATO}", bloqueante=False)
+    return _check("Sindicato (ALERTA_SAR)", AVISO, "TELEFONO_SINDICATO vacío: el Paquete SAR va a los contactos",
+                  bloqueante=False)
+
+
+# ------------------------------------------------------------------ resultado
+def preflight() -> dict:
+    with ThreadPoolExecutor(max_workers=2) as pool:  # los dos checks de red en paralelo
+        red = {"open_meteo": pool.submit(check_open_meteo), "public_url": pool.submit(check_public_url)}
+        checks = [
+            check_db(), check_scheduler(), check_reloj(), check_whatsapp(), check_llamadas(),
+            check_twilio(), check_elevenlabs(), check_velum(),
+            red["open_meteo"].result(), red["public_url"].result(),
+            check_cuota(), check_sindicato(),
+        ]
+    bloqueantes = [c for c in checks if c["bloqueante"] and not c["ok"]]
+    return {
+        "listo": not bloqueantes,
+        "resumen": (f"{sum(c['estado'] == OK for c in checks)} {OK} · {sum(c['estado'] == AVISO for c in checks)} {AVISO}"
+                    f" · {sum(c['estado'] == FALLA for c in checks)} {FALLA}"),
+        "bloqueantes": [c["check"] for c in bloqueantes],
+        "generado": reloj.a_local(reloj.ahora()).isoformat(timespec="seconds"),
+        "checks": checks,
+    }

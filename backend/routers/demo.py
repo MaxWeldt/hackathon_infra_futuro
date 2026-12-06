@@ -7,7 +7,7 @@ from sqlmodel import Session
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Viaje
 from backend.seed import seed
-from backend.servicios import cuota, viajes
+from backend.servicios import cuota, preflight, viajes
 
 router = APIRouter(prefix="/api/demo")
 
@@ -59,3 +59,9 @@ def escalar(viaje_id: int):
 def cuota_envios():
     """Cuántos WhatsApp/llamadas se han enviado hoy (hora de Chile) y cuánta cuota queda."""
     return cuota.resumen()
+
+
+@router.get("/preflight")
+def preflight_demo():
+    """Checklist antes de la demo (✅/❌/⚠️). No envía mensajes ni hace llamadas."""
+    return preflight.preflight()
