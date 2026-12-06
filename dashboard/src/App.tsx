@@ -3,18 +3,24 @@ import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
-import ZonaBusqueda from './ZonaBusqueda'
+import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 
-const ESTILO: Record<Estado, { color: string; clase?: string }> = {
-  PLANIFICADO: { color: '#4aa3ff' },
-  EN_MAR: { color: '#2ecc71' },
-  ATRASADO: { color: '#f1c40f', clase: 'pulso' },
-  LLAMANDO: { color: '#f1c40f', clase: 'pulso' },
-  ALERTA_CALETA: { color: '#ff3b3b', clase: 'parpadeo' },
-  ALERTA_SAR: { color: '#ff3b3b', clase: 'parpadeo' },
-  REGRESADO: { color: '#8a8f98' },
+// Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
+const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
+const C = { verde: css('--verde'), amarillo: css('--amarillo'), rojo: css('--rojo'), gris: css('--gris'), azul: css('--azul'), texto: css('--texto') }
+
+const ESTILO: Record<Estado, { color: string; clase?: string; label: string }> = {
+  PLANIFICADO: { color: C.azul, label: 'Planificado' },
+  EN_MAR: { color: C.verde, label: 'En mar' },
+  ATRASADO: { color: C.amarillo, clase: 'pulso', label: 'Atrasado' },
+  LLAMANDO: { color: C.amarillo, clase: 'pulso', label: 'Llamando' },
+  ALERTA_CALETA: { color: C.rojo, clase: 'parpadeo', label: 'Alerta caleta' },
+  ALERTA_SAR: { color: C.rojo, clase: 'parpadeo', label: 'Alerta SAR' },
+  REGRESADO: { color: C.gris, label: 'Regresó' },
 }
-const SEMAFORO = { verde: '#2ecc71', amarillo: '#f1c40f', rojo: '#ff3b3b' }
+const SEMAFORO = { verde: C.verde, amarillo: C.amarillo, rojo: C.rojo }
+// ponytail: un solo sindicato en la demo; con varias caletas vendría del backend (Caleta.nombre)
+const SINDICATO = 'Sindicato Tumbes'
 const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALERTA_SAR'
 const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 
@@ -32,6 +38,13 @@ export default function App() {
   const [offline, setOffline] = useState(false)
   const [demo, setDemo] = useState(false)
   const [msg, setMsg] = useState('')
+  const [todosEventos, setTodosEventos] = useState(false)
+  const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
+
+  useEffect(() => {
+    const t = setInterval(() => setTick((x) => x + 1), PASO_MS)
+    return () => clearInterval(t)
+  }, [])
 
   const refrescar = useCallback(async () => {
     try {
@@ -86,69 +99,92 @@ export default function App() {
   const conteo = api.ESTADOS.map((s) => [s, viajes.filter((v) => v.estado === s).length] as const).filter(([, n]) => n > 0)
   const sel = detalle?.id === selId ? detalle : null
   const alertas = viajes.filter(enAlerta)
+  const derivaLeyenda = alertas.find((v) => v.deriva?.resultados.length)?.deriva
 
   return (
     <div className="app">
       <header>
-        <div className="marca">Pirigüín</div>
-        <div className="reloj">{reloj ? api.hora(reloj.ahora, true) : '--:--:--'}</div>
+        <div className="marca">Pirigüín <span>· {SINDICATO}</span></div>
         <div className="conteo">
           {conteo.map(([s, n]) => (
-            <span key={s} className="chip" style={{ borderColor: ESTILO[s].color }}>
-              <b style={{ color: ESTILO[s].color }}>{n}</b> {s.replace('_', ' ')}
+            <span key={s} className="chip" style={{ color: ESTILO[s].color, background: `color-mix(in srgb, ${ESTILO[s].color} 16%, transparent)` }}>
+              <i style={{ background: ESTILO[s].color }} /> <b>{n}</b> {ESTILO[s].label}
             </span>
           ))}
         </div>
         {api.USE_MOCK && <span className="aviso">MOCK</span>}
         {offline && <span className="aviso">sin conexión</span>}
+        <div className="reloj">{reloj ? api.hora(reloj.ahora) : '--:--'}<small>hora simulada</small></div>
       </header>
 
-      {alertas.map((v) => (
-        <div key={v.id} className="banner" onClick={() => setSelId(v.id)}>
-          {v.estado === 'ALERTA_SAR' ? 'ALERTA SAR' : 'ALERTA'}: {nombre(v)} sin contacto desde las {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)}
-          <span> · {v.tripulantes} a bordo · ver zona de búsqueda</span>
-        </div>
-      ))}
-
       <main>
-        <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
-          {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
-          <TileLayer
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution="&copy; OpenStreetMap"
-            className="tiles-oscuras"
-          />
-          {viajes.map((v) => v.deriva && enAlerta(v) && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} />)}
-          {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
-          {alertas.map((v) => (
-            <CircleMarker
-              key={`u${v.id}`}
-              center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
-              radius={4}
-              pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 1, weight: 1 }}
-            >
-              <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta">
-                {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
-              </Tooltip>
-            </CircleMarker>
-          ))}
-          {viajes.map((v) => {
-            const e = ESTILO[v.estado]
-            return (
+        <div className="mapa-wrap">
+          <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
+            {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
+            <TileLayer
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution="&copy; OpenStreetMap"
+              className="tiles-oscuras"
+            />
+            {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
+            {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
+            {alertas.map((v) => (
               <CircleMarker
-                key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
+                key={`u${v.id}`}
                 center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
-                radius={v.id === selId ? 16 : 12}
-                pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
-                eventHandlers={{ click: () => setSelId(v.id) }}
+                radius={4}
+                pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 1, weight: 1 }}
               >
-                <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
-                  {nombre(v)}
-                </Tooltip>
+                {v.id === selId && (
+                  <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta etiqueta-chica">
+                    {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
+                  </Tooltip>
+                )}
               </CircleMarker>
-            )
-          })}
-        </MapContainer>
+            ))}
+            {viajes.map((v) => {
+              const e = ESTILO[v.estado]
+              return (
+                <CircleMarker
+                  key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
+                  center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
+                  radius={v.id === selId ? 16 : 12}
+                  pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
+                  eventHandlers={{ click: () => setSelId(v.id) }}
+                >
+                  <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
+                    {nombre(v)}
+                  </Tooltip>
+                </CircleMarker>
+              )
+            })}
+          </MapContainer>
+
+          {alertas.length > 0 && (
+            <div className="alertas">
+              {alertas.map((v) => (
+                <button key={v.id} className={`alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
+                  <b>⚠ {nombre(v)}</b>
+                  <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                  <small>{ESTILO[v.estado].label}</small>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {derivaLeyenda && (
+            <div className="leyenda">
+              <b>Zona de búsqueda probable</b>
+              <div className="leyenda-horas">
+                {derivaLeyenda.resultados.map((r, i) => (
+                  <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
+                ))}
+              </div>
+              <div className="leyenda-prob"><i className="p50" /> 50 % <i className="p90" /> 90 %</div>
+            </div>
+          )}
+
+        </div>
 
         {selId != null && (
           <aside>
@@ -157,8 +193,17 @@ export default function App() {
               <p>Cargando…</p>
             ) : (
               <>
-                <h2>{sel.embarcacion?.nombre ?? `Viaje ${sel.id}`}</h2>
-                <div className="estado" style={{ background: ESTILO[sel.estado].color }}>{sel.estado.replace('_', ' ')}</div>
+                <h2>{nombre(sel)}</h2>
+                <div className="estado" style={{ background: ESTILO[sel.estado].color }}>{ESTILO[sel.estado].label}</div>
+                {enAlerta(sel) && (
+                  <a className="boton-sar" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
+                )}
+                {sel.semaforo && (
+                  <div className="semaforo">
+                    <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
+                    <div><b>Riesgo al zarpar: {sel.semaforo}</b><div>{sel.semaforo_razon}</div></div>
+                  </div>
+                )}
                 <dl>
                   <dt>Patrón</dt><dd>{sel.pescador?.nombre ?? '—'}</dd>
                   <dt>Tripulantes</dt><dd>{sel.tripulantes}</dd>
@@ -167,24 +212,20 @@ export default function App() {
                   <dt>Regreso</dt><dd>{api.hora(sel.eta_ts)}</dd>
                   <dt>Último contacto</dt><dd>{api.hora(sel.ultimo_contacto_ts)}</dd>
                 </dl>
-                {sel.semaforo && (
-                  <div className="semaforo">
-                    <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
-                    {sel.semaforo_razon}
-                  </div>
-                )}
-                {enAlerta(sel) && (
-                  <a className="boton-sar" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
-                )}
                 <h3>Eventos</h3>
                 <ol className="timeline">
-                  {[...sel.eventos].reverse().map((e) => (
+                  {[...sel.eventos].reverse().slice(0, todosEventos ? undefined : 5).map((e) => (
                     <li key={e.id}>
-                      <time>{api.hora(e.ts)}</time> <b>{e.tipo.replace('_', ' ')}</b>
+                      <time>{api.hora(e.ts)}</time> <b>{e.tipo.replaceAll('_', ' ')}</b>
                       <div>{resumen(e)}</div>
                     </li>
                   ))}
                 </ol>
+                {sel.eventos.length > 5 && (
+                  <button className="ver-todos" onClick={() => setTodosEventos((x) => !x)}>
+                    {todosEventos ? 'Ver menos' : `Ver todos (${sel.eventos.length})`}
+                  </button>
+                )}
               </>
             )}
           </aside>
