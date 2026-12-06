@@ -115,7 +115,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [capa, setCapa] = useState<TipoCapa>('viento')
   // Menú de capas (abajo a la derecha): qué se dibuja sobre el mapa
   const [verNombres, setVerNombres] = useState(true)
-  const [verLeyenda, setVerLeyenda] = useState(true)
+  const [verLeyenda, setVerLeyenda] = useState(false) // apagada por defecto: al prenderla, la pizarra se achica
   const [verHoras, setVerHoras] = useState(true)
   const [verPizarra, setVerPizarra] = useState(true)
   const [menuEtiquetas, setMenuEtiquetas] = useState(true) // menú lateral con nombres bajo los íconos
@@ -335,34 +335,6 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
               {offline && <span className="tag tag-error"><Icono nombre="sinConexion" size={16} />Sin conexión</span>}
             </div>
           )}
-
-          {/* Avisos: alertas primero (prioridad), resoluciones debajo */}
-          {(alertas.length > 0 || resueltas.length > 0) && (
-            <div className="avisos" aria-live="polite">
-              {alertas.map((v) => (
-                <div key={v.id} className={`aviso aviso-alerta ${v.id === selId ? 'sel' : ''}`} role="alert">
-                  <span className="aviso-globo"><Icono nombre="globoAlerta" size={26} /></span>
-                  <div className="aviso-texto">
-                    <b className="aviso-titulo">{ESTILO[v.estado].label}</b>
-                    <span>{nombre(v)} · sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)}</span>
-                    {avisos[v.id] && <span className="aviso-cercanos">{textoAvisados(avisos[v.id])}</span>}
-                  </div>
-                  <button className="btn btn-alerta btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
-                </div>
-              ))}
-              {resueltas.map((v) => (
-                <div key={`r${v.id}`} className="aviso aviso-ok" role="status">
-                  <span className="aviso-globo"><Icono nombre="globoOk" size={26} /></span>
-                  <div className="aviso-texto">
-                    <b className="aviso-titulo">Alerta resuelta</b>
-                    <span>{nombre(v)} a salvo · {v.alerta_resuelta!.motivo}</span>
-                  </div>
-                  <button className="btn btn-sec btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
-                  <button className="btn-icono" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}><Icono nombre="cerrar" /></button>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
 
         <div className="selector-capa" role="group" aria-label="Partículas en el mapa">
@@ -373,113 +345,143 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
           ))}
         </div>
 
-        {derivaLeyenda && verLeyenda && (
-          <div className={`leyenda ${verPizarra || selId != null ? '' : 'sin-panel'}`}>
-            <b>Zona de búsqueda probable</b>
-            <span className="leyenda-nota">Horas desde el último contacto</span>
-            <div className="leyenda-horas">
-              {derivaLeyenda.resultados.map((r, i) => (
-                <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
-              ))}
-            </div>
-            <div className="leyenda-prob"><span><i className="p50" />50 % de los escenarios</span><span><i className="p90" />90 %</span></div>
-          </div>
-        )}
-
-        {/* Panel derecho: pizarra de zarpe, o el detalle del viaje elegido */}
-        {(verPizarra || selId != null) && (
-          <section className="panel">
-            {selId == null ? (
-              <>
-                <div className="panel-cab">
-                  <h2>Pizarra de zarpe</h2>
-                  <span>{viajes.length === 1 ? '1 bote hoy' : `${viajes.length} botes hoy`}</span>
-                </div>
-                <ul className="pizarra">
-                  {pizarra.map((v) => {
-                    const l = lineaEstado(v)
-                    return (
-                      <li key={v.id}>
-                        <button className={`pizarra-fila ${enAlerta(v) ? 'alerta' : ''}`} onClick={() => setSelId(v.id)}>
-                          <i className="pizarra-punto" style={{ background: ESTILO[v.estado].color }} />
-                          <span className="pizarra-nombre">{nombre(v)}</span>
-                          <span className="pizarra-vuelta">{vuelta(v)}</span>
-                          <span className={`pizarra-estado tono-${l.tono}`}>{l.texto}</span>
-                        </button>
-                      </li>
-                    )
-                  })}
-                  {viajes.length === 0 && <li className="pizarra-vacia">No hay botes registrados hoy. Aparecen aquí cuando un pescador manda su zarpe.</li>}
-                </ul>
-                {alertas[0] && (
-                  <div className="panel-pie">
-                    <a className="btn btn-alerta btn-grande" href={`/sar/${alertas[0].id}${location.search}`} target="_blank" rel="noreferrer">
-                      <Icono nombre="documento" />Abrir paquete de búsqueda de {nombre(alertas[0])}
-                    </a>
-                  </div>
-                )}
-              </>
-            ) : (
-              <div className="detalle">
-                <button className="volver" onClick={() => setSelId(null)}><Icono nombre="atras" size={18} />Pizarra de zarpe</button>
-                {!sel ? (
-                  <p className="cargando">Cargando viaje…</p>
-                ) : (
-                  <>
-                    <div className="detalle-cab">
-                      <h2>{nombre(sel)}</h2>
-                      <span className="estado" style={{ color: ESTILO[sel.estado].color }}><i style={{ background: ESTILO[sel.estado].color }} />{ESTILO[sel.estado].label}</span>
+        {/* Columna derecha: avisos arriba, pizarra (se achica si hace falta) y leyenda abajo */}
+        <div className="columna-der">
+            {/* Avisos: alertas primero (prioridad), resoluciones debajo */}
+            {(alertas.length > 0 || resueltas.length > 0) && (
+              <div className="avisos" aria-live="polite">
+                {alertas.map((v) => (
+                  <div key={v.id} className={`aviso aviso-alerta ${v.id === selId ? 'sel' : ''}`} role="alert">
+                    <span className="aviso-globo"><Icono nombre="globoAlerta" size={26} /></span>
+                    <div className="aviso-texto">
+                      <b className="aviso-titulo">{ESTILO[v.estado].label}</b>
+                      <span>{nombre(v)} · sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)}</span>
+                      {avisos[v.id] && <span className="aviso-cercanos">{textoAvisados(avisos[v.id])}</span>}
                     </div>
-                    {(enAlerta(sel) || PENDIENTE.includes(sel.estado)) && (
-                      <div className="acciones">
-                        {enAlerta(sel) && (
-                          <a className="btn btn-alerta" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">
-                            <Icono nombre="documento" />Paquete SAR<Icono nombre="externo" size={14} className="btn-extra" />
-                          </a>
-                        )}
-                        {PENDIENTE.includes(sel.estado) && (
-                          <button className="btn btn-primario" onClick={() => resolver(sel)}><Icono nombre="escudo" />Resolver alerta</button>
-                        )}
-                      </div>
-                    )}
-                    {msg && !demo && <p className="error">{msg}</p>}
-                    {enAlerta(sel) && avisos[sel.id] && (
-                      <p className="cercanos"><i />{textoAvisados(avisos[sel.id])} · radio {String(avisos[sel.id].radio_mn).replace('.', ',')} mn</p>
-                    )}
-                    {sel.semaforo && (
-                      <div className="semaforo">
-                        <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
-                        <div><span className="semaforo-titulo">Riesgo al zarpar · <b>{sel.semaforo}</b></span><p>{sel.semaforo_razon}</p></div>
-                      </div>
-                    )}
-                    <dl>
-                      <dt>Patrón</dt><dd>{sel.pescador?.nombre ?? '—'}</dd>
-                      <dt>Tripulantes</dt><dd>{sel.tripulantes}</dd>
-                      <dt>Zona</dt><dd>{sel.zona_desc}</dd>
-                      <dt>Zarpe</dt><dd>{api.hora(sel.salida_ts)}</dd>
-                      <dt>Regreso</dt><dd>{api.hora(sel.eta_ts)}</dd>
-                      <dt>Último contacto</dt><dd>{api.hora(sel.ultimo_contacto_ts)}</dd>
-                    </dl>
-                    <h3>Línea de tiempo</h3>
-                    <ol className="timeline">
-                      {eventosOrden(sel, esResuelta.has(sel.id)).slice(0, todosEventos ? undefined : 5).map((e) => (
-                        <li key={e.id} className={e.tipo === 'alerta_resuelta' ? 'resuelta' : undefined}>
-                          <time>{api.hora(e.ts)}</time>
-                          <div><b>{tipoEvento(e.tipo)}</b>{resumen(e) && <p>{resumen(e)}</p>}</div>
-                        </li>
-                      ))}
-                    </ol>
-                    {sel.eventos.length > 5 && (
-                      <button className="ver-todos" onClick={() => setTodosEventos((x) => !x)}>
-                        {todosEventos ? 'Ver menos' : `Ver todos (${sel.eventos.length})`}
-                      </button>
-                    )}
-                  </>
-                )}
+                    <button className="btn btn-alerta btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
+                  </div>
+                ))}
+                {resueltas.map((v) => (
+                  <div key={`r${v.id}`} className="aviso aviso-ok" role="status">
+                    <span className="aviso-globo"><Icono nombre="globoOk" size={26} /></span>
+                    <div className="aviso-texto">
+                      <b className="aviso-titulo">Alerta resuelta</b>
+                      <span>{nombre(v)} a salvo · {v.alerta_resuelta!.motivo}</span>
+                    </div>
+                    <button className="btn btn-sec btn-chico" onClick={() => setSelId(v.id)}>Ver detalle</button>
+                    <button className="btn-icono" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}><Icono nombre="cerrar" /></button>
+                  </div>
+                ))}
               </div>
             )}
-          </section>
-        )}
+          {/* Panel derecho: pizarra de zarpe, o el detalle del viaje elegido */}
+          {(verPizarra || selId != null) && (
+            <section className="panel">
+              {selId == null ? (
+                <>
+                  <div className="panel-cab">
+                    <h2>Pizarra de zarpe</h2>
+                    <span>{viajes.length === 1 ? '1 bote hoy' : `${viajes.length} botes hoy`}</span>
+                  </div>
+                  <ul className="pizarra">
+                    {pizarra.map((v) => {
+                      const l = lineaEstado(v)
+                      return (
+                        <li key={v.id}>
+                          <button className={`pizarra-fila ${enAlerta(v) ? 'alerta' : ''}`} onClick={() => setSelId(v.id)}>
+                            <i className="pizarra-punto" style={{ background: ESTILO[v.estado].color }} />
+                            <span className="pizarra-nombre">{nombre(v)}</span>
+                            <span className="pizarra-vuelta">{vuelta(v)}</span>
+                            <span className={`pizarra-estado tono-${l.tono}`}>{l.texto}</span>
+                          </button>
+                        </li>
+                      )
+                    })}
+                    {viajes.length === 0 && <li className="pizarra-vacia">No hay botes registrados hoy. Aparecen aquí cuando un pescador manda su zarpe.</li>}
+                  </ul>
+                  {alertas[0] && (
+                    <div className="panel-pie">
+                      <a className="btn btn-alerta btn-grande" href={`/sar/${alertas[0].id}${location.search}`} target="_blank" rel="noreferrer">
+                        <Icono nombre="documento" />Abrir paquete de búsqueda de {nombre(alertas[0])}
+                      </a>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="detalle">
+                  <button className="volver" onClick={() => setSelId(null)}><Icono nombre="atras" size={18} />Pizarra de zarpe</button>
+                  {!sel ? (
+                    <p className="cargando">Cargando viaje…</p>
+                  ) : (
+                    <>
+                      <div className="detalle-cab">
+                        <h2>{nombre(sel)}</h2>
+                        <span className="estado" style={{ color: ESTILO[sel.estado].color }}><i style={{ background: ESTILO[sel.estado].color }} />{ESTILO[sel.estado].label}</span>
+                      </div>
+                      {(enAlerta(sel) || PENDIENTE.includes(sel.estado)) && (
+                        <div className="acciones">
+                          {enAlerta(sel) && (
+                            <a className="btn btn-alerta" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">
+                              <Icono nombre="documento" />Paquete SAR<Icono nombre="externo" size={14} className="btn-extra" />
+                            </a>
+                          )}
+                          {PENDIENTE.includes(sel.estado) && (
+                            <button className="btn btn-primario" onClick={() => resolver(sel)}><Icono nombre="escudo" />Resolver alerta</button>
+                          )}
+                        </div>
+                      )}
+                      {msg && !demo && <p className="error">{msg}</p>}
+                      {enAlerta(sel) && avisos[sel.id] && (
+                        <p className="cercanos"><i />{textoAvisados(avisos[sel.id])} · radio {String(avisos[sel.id].radio_mn).replace('.', ',')} mn</p>
+                      )}
+                      {sel.semaforo && (
+                        <div className="semaforo">
+                          <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
+                          <div><span className="semaforo-titulo">Riesgo al zarpar · <b>{sel.semaforo}</b></span><p>{sel.semaforo_razon}</p></div>
+                        </div>
+                      )}
+                      <dl>
+                        <dt>Patrón</dt><dd>{sel.pescador?.nombre ?? '—'}</dd>
+                        <dt>Tripulantes</dt><dd>{sel.tripulantes}</dd>
+                        <dt>Zona</dt><dd>{sel.zona_desc}</dd>
+                        <dt>Zarpe</dt><dd>{api.hora(sel.salida_ts)}</dd>
+                        <dt>Regreso</dt><dd>{api.hora(sel.eta_ts)}</dd>
+                        <dt>Último contacto</dt><dd>{api.hora(sel.ultimo_contacto_ts)}</dd>
+                      </dl>
+                      <h3>Línea de tiempo</h3>
+                      <ol className="timeline">
+                        {eventosOrden(sel, esResuelta.has(sel.id)).slice(0, todosEventos ? undefined : 5).map((e) => (
+                          <li key={e.id} className={e.tipo === 'alerta_resuelta' ? 'resuelta' : undefined}>
+                            <time>{api.hora(e.ts)}</time>
+                            <div><b>{tipoEvento(e.tipo)}</b>{resumen(e) && <p>{resumen(e)}</p>}</div>
+                          </li>
+                        ))}
+                      </ol>
+                      {sel.eventos.length > 5 && (
+                        <button className="ver-todos" onClick={() => setTodosEventos((x) => !x)}>
+                          {todosEventos ? 'Ver menos' : `Ver todos (${sel.eventos.length})`}
+                        </button>
+                      )}
+                    </>
+                  )}
+                </div>
+              )}
+            </section>
+          )}
+
+          {derivaLeyenda && verLeyenda && (
+            <div className="leyenda">
+              <b>Zona de búsqueda probable</b>
+              <span className="leyenda-nota">Horas desde el último contacto</span>
+              <div className="leyenda-horas">
+                {derivaLeyenda.resultados.map((r, i) => (
+                  <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
+                ))}
+              </div>
+              <div className="leyenda-prob"><span><i className="p50" />50 % de los escenarios</span><span><i className="p90" />90 %</span></div>
+            </div>
+          )}
+        </div>
 
         {demo && !piloto && (
           <div className="demo" role="toolbar" aria-label="Controles de demo">
