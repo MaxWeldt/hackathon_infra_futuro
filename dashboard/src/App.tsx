@@ -8,6 +8,7 @@ import iconoMarca from './assets/piriguin-icono-oscuro.svg'
 import Icono from './components/Icono'
 import { CALETA } from './geo'
 import CapaParticulas, { LIMITES, ZOOM_MIN, type TipoCapa } from './CapaParticulas'
+import Piloto from './Piloto'
 
 // Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
@@ -120,6 +121,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [verPizarra, setVerPizarra] = useState(true)
   const [menuEtiquetas, setMenuEtiquetas] = useState(true) // menú lateral con nombres bajo los íconos
   const [ajustes, setAjustes] = useState(false)
+  const [verPiloto, setVerPiloto] = useState(false) // overlay del piloto real (pitch): botón o tecla P
   const [avisos, setAvisos] = useState<Record<number, AvisoBotes>>({}) // aviso a botes cercanos de cada alerta
   const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
 
@@ -258,7 +260,12 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
             </div>
           )}
         </div>
+        <button className={`riel-item ${verPiloto ? 'activo' : ''}`} aria-keyshortcuts="P" title="Piloto real en Caleta Tongoy (P)"
+          onClick={() => { setAjustes(false); setVerPiloto(true) }}>
+          <Icono nombre="camara" size={22} /><span>Piloto</span>
+        </button>
       </nav>
+      <Piloto abierto={verPiloto} onCambiar={setVerPiloto} />
 
       <main className="mapa-wrap">
         <MapContainer center={inicio.centro} zoom={inicio.zoom} minZoom={ZOOM_MIN} maxBounds={LIMITES} maxBoundsViscosity={1} zoomControl={false} className="mapa">
