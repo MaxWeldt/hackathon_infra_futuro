@@ -1,8 +1,9 @@
 from datetime import datetime
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from backend.seguridad import solo_local
 from backend.servicios import deriva
 
 router = APIRouter(prefix="/api")
@@ -17,6 +18,6 @@ class DerivaIn(BaseModel):
     n: int = 2000
 
 
-@router.post("/deriva")
+@router.post("/deriva", dependencies=[Depends(solo_local)])  # el dashboard no la usa (la deriva va en el viaje)
 def post_deriva(b: DerivaIn):
     return deriva.simular(b.lat, b.lon, b.t0, b.horas, b.objeto, b.n)

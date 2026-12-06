@@ -1,13 +1,13 @@
 # DUEÑO: Lucas — botones de la demo (contrato 8.5)
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Pescador, Viaje
 from backend.seed import seed
-from backend.seguridad import solo_local
+from backend.seguridad import para_publico, solo_local
 from backend.servicios import cuota, preflight, scheduler, viajes
 
 router = APIRouter(prefix="/api/demo")  # todo POST: solo desde el PC (seguridad.solo_local)
@@ -110,12 +110,12 @@ def escalar(viaje_id: int):
 
 
 @router.get("/cuota")
-def cuota_envios():
+def cuota_envios(request: Request):
     """Cuántos WhatsApp/llamadas se han enviado hoy (hora de Chile) y cuánta cuota queda."""
-    return cuota.resumen()
+    return para_publico(request, cuota.resumen())
 
 
-@router.get("/preflight")
+@router.get("/preflight", dependencies=[Depends(solo_local)])
 def preflight_demo():
     """Checklist antes de la demo (✅/❌/⚠️). No envía mensajes ni hace llamadas."""
     return preflight.preflight()
