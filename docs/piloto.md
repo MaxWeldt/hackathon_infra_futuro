@@ -99,6 +99,7 @@ Prueba de punta a punta con el celular de alguien del equipo:
    - responder «ok» a los check-ins;
    - escribir «llegamos» al volver;
    - «Es una prueba: no reemplaza sus medidas de seguridad habituales».
+   Para cambiar el nombre más adelante, incluirlo explícitamente en el mensaje, por ejemplo: «mi bote se llama La Esperanza».
 
 ### Durante el piloto
 
