@@ -1,24 +1,51 @@
 # DUEÑO: Lucas — botones de la demo (contrato 8.5)
 from datetime import timedelta
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
 from sqlmodel import Session
 
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Viaje
 from backend.seed import seed
-from backend.servicios import cuota, preflight, viajes
+from backend.servicios import cuota, preflight, scheduler, viajes
 
 router = APIRouter(prefix="/api/demo")
 
 
 @router.post("/reset")
 def reset():
-    """Borra la DB, re-siembra y reinicia el reloj simulado."""
+    """Estado inicial SIEMPRE igual (determinista): DB re-sembrada (solo viajes fantasma, sin viajes
+    reales abiertos), reloj a las 10:00 hora de Chile de hoy y sin borradores de zarpe en memoria.
+    No toca DEMO_SPEED ni el contador de cuota (la cuota de Twilio es real)."""
+    from backend.webhooks import whatsapp  # import tardío: el webhook importa servicios del núcleo
+
+    inicio = reloj.inicio_demo()
     with viajes.LOCK:
-        reloj.reset()
-        seed(reset=True)
-    return {"ok": True, "ahora": reloj.ahora().isoformat()}
+        seed(reset=True, ahora=inicio)
+        whatsapp.BORRADORES.clear()
+        reloj.reset(inicio)
+    return {"ok": True, "ahora": reloj.a_local(reloj.ahora()).isoformat(timespec="seconds"),
+            "demo_speed": config.DEMO_SPEED}
+
+
+@router.post("/avanzar")
+def avanzar(minutos: float = Query(..., gt=0, le=24 * 60, description="Minutos simulados a adelantar")):
+    """Adelanta el reloj simulado N minutos y corre un tick al tiro (p. ej. para mostrar el pedido de
+    check-in sin esperar). Los plazos se cuentan desde la nueva hora: no se dispara toda la cadena de golpe."""
+    antes = reloj.ahora()
+    ahora = reloj.avanzar(minutos)
+    scheduler.tick()
+    return {"ok": True, "minutos": minutos, "antes": reloj.a_local(antes).isoformat(timespec="seconds"),
+            "ahora": reloj.a_local(ahora).isoformat(timespec="seconds")}
+
+
+@router.post("/velocidad")
+def velocidad(x: float = Query(..., gt=0, le=3600, description="Minutos simulados por minuto real (1 = tiempo real)")):
+    """Cambia DEMO_SPEED en caliente (60 para la demo, 1 para probar a velocidad normal). La hora no salta."""
+    anterior = config.DEMO_SPEED
+    ahora = reloj.fijar_velocidad(x)
+    return {"ok": True, "demo_speed": config.DEMO_SPEED, "anterior": anterior,
+            "ahora": reloj.a_local(ahora).isoformat(timespec="seconds")}
 
 
 @router.post("/simular_silencio/{viaje_id}")

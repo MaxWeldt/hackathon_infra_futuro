@@ -3,7 +3,7 @@
 
 Uso: python -m backend.seed  (resetea la DB)
 """
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
@@ -48,8 +48,10 @@ VIAJES = [
 ]
 
 
-def seed(reset: bool = False) -> bool:
-    """Carga los datos de demo. Sin reset, no hace nada si ya hay datos. Devuelve True si sembró."""
+def seed(reset: bool = False, ahora: datetime | None = None) -> bool:
+    """Carga los datos de demo. Sin reset, no hace nada si ya hay datos. Devuelve True si sembró.
+
+    `ahora` fija la hora de referencia de los viajes (para que el reset sea determinista)."""
     if reset:
         db.reset_db()  # borra la DB completa (tablas incluidas) y la recrea
     else:
@@ -58,7 +60,7 @@ def seed(reset: bool = False) -> bool:
         if not reset and s.exec(select(Caleta)).first() is not None:
             return False
 
-        t = reloj.ahora()
+        t = ahora or reloj.ahora()
         caletas = [Caleta(**c) for c in CALETAS]
         s.add_all(caletas)
         s.flush()
