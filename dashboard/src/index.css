@@ -92,3 +92,4 @@ dd { margin: 0; }
 .leyenda-prob .p50 { background: color-mix(in srgb, var(--rojo) 40%, transparent); }
 .leyenda-prob .p90 { background: color-mix(in srgb, var(--rojo) 15%, transparent); margin-left: 8px; }
 .ver-todos { margin-top: 4px; padding: 6px 0; background: none; border: none; color: var(--marca); font-size: 15px; font-weight: 600; cursor: pointer; }
+

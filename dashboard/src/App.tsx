@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet'
+import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
@@ -31,7 +31,19 @@ function resumen(e: Evento) {
   return d.texto ?? d.zona_desc ?? d.detalle ?? ''
 }
 
-export default function App() {
+// Tras la intro del globo: vuelo suave hasta Caleta Tumbes
+function Vuelo({ activo }: { activo: boolean }) {
+  const map = useMap()
+  useEffect(() => {
+    if (activo) map.flyTo([-36.63, -73.1], 11, { duration: 2 })
+  }, [activo, map])
+  return null
+}
+
+type Inicio = { centro: [number, number]; zoom: number }
+const INICIO: Inicio = { centro: [-36.65, -73.25], zoom: 10 }
+
+export default function App({ inicio = INICIO, volar = false }: { inicio?: Inicio; volar?: boolean }) {
   const [viajes, setViajes] = useState<Viaje[]>([])
   const [reloj, setReloj] = useState<Reloj | null>(null)
   const [selId, setSelId] = useState<number | null>(null)
@@ -120,7 +132,8 @@ export default function App() {
 
       <main>
         <div className="mapa-wrap">
-          <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
+          <MapContainer center={inicio.centro} zoom={inicio.zoom} className="mapa">
+            <Vuelo activo={volar} />
             {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
             <TileLayer
               url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
