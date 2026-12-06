@@ -26,9 +26,9 @@ LOCK = threading.RLock()
 ESTADOS_ALERTA = (Estado.ALERTA_CALETA, Estado.ALERTA_SAR)
 ESTADOS_RESOLUBLES = (Estado.ATRASADO, Estado.LLAMANDO, *ESTADOS_ALERTA)  # el pescador confirma → EN_MAR
 
-# Los dos agentes de ElevenLabs comparten la MISMA tool "resultado_llamada" (sin campo de agente). Para que el
-# resultado de una llamada del agente FAMILIA no resuelva la alerta, sus llamadas llevan viaje_id + este offset
-# (variable dinámica viaje_id): registrar_resultado_llamada lo reconoce y solo lo registra.
+# Los dos agentes de ElevenLabs comparten la tool "resultado_llamada"; ahora cada llamada lleva la variable
+# dinámica "modo" y la tool la devuelve. Antes, las llamadas del agente FAMILIA llevaban viaje_id + este offset:
+# registrar_resultado_llamada lo sigue reconociendo (llamadas viejas o reintentos de ElevenLabs).
 OFFSET_VIAJE_FAMILIA = 1_000_000
 
 TXT_RESUELTA_PESCADOR = "Recibido, quedamos tranquilos. Cuídense."
@@ -131,7 +131,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         _evento(s, v.id, "recordatorio", texto=texto)
 
     elif estado == Estado.LLAMANDO and tel:
-        llamada_id = _accion(s, v, "llamar", envios.llamar, tel, "pescador", _variables_llamada(s, v))
+        llamada_id = _accion(s, v, "llamar", envios.llamar_viaje, v.id, tel, "pescador", _variables_llamada(s, v), "llamar")
         v.llamada_id = llamada_id
         s.add(v)
         _evento(s, v.id, "llamada", modo="pescador", llamada_id=llamada_id, estado=envios.estado_llamada(llamada_id))
@@ -161,7 +161,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         elif sindicato:  # cualquier otro número: por llamada (no gasta cuota de WhatsApp)
             variables = {**variables_llamada_familia(v.id, texto), "sar_url": sar_url, "contacto": "Sindicato",
                          "relacion": "sindicato"}
-            _accion(s, v, "alerta_sindicato", envios.llamar, sindicato, "familia", variables)
+            _accion(s, v, "alerta_sindicato", envios.llamar_viaje, v.id, sindicato, "familia", variables, "alerta_sindicato")
             destino, via = sindicato, "llamada"
         else:  # sin sindicato configurado: a los contactos de emergencia, para que el aviso no se pierda
             res = _accion(s, v, "alerta_sindicato", envios.avisar_contactos, v.id, texto)
@@ -236,13 +236,12 @@ def variables_llamada_familia(viaje_id: int, mensaje: str = "") -> dict:
     {embarcacion} desde las {hora}")."""
     with sesion() as s:
         v = _get(s, viaje_id)
-        ultimo = v.ultimo_contacto_ts or v.salida_ts
-        return {**_variables_llamada(s, v), "hora": reloj.a_local(ultimo).strftime("%H:%M"), "mensaje": mensaje,
-                "viaje_id": v.id + OFFSET_VIAJE_FAMILIA}  # ver OFFSET_VIAJE_FAMILIA
+        return {**_variables_llamada(s, v), "mensaje": mensaje}
 
 
 def _variables_llamada(s: Session, v: Viaje) -> dict:
-    """Variables del agente de voz (context.md 8.6)."""
+    """Variables de los agentes de voz (context.md 8.6): las de ambos agentes; "modo" lo pone envios.llamar y
+    lo que falte lo completa envios.completar_variables."""
     pescador = s.get(Pescador, v.pescador_id)
     emb = s.get(Embarcacion, v.embarcacion_id)
     caleta = caleta_de(s, v)
@@ -252,6 +251,8 @@ def _variables_llamada(s: Session, v: Viaje) -> dict:
         "nombre": pescador.nombre if pescador else "",
         "embarcacion": emb.nombre if emb else "",
         "caleta": caleta.nombre if caleta else "",
+        "hora": _hhmm(v.ultimo_contacto_ts) if v.ultimo_contacto_ts else "hace un rato",
+        "sar_url": sar_url_de(v.id),
     }
 
 
@@ -346,6 +347,15 @@ def mensaje_del_pescador(
         que = "mandó su ubicación" if solo_ubicacion else "respondió OK"
         resolver_alerta(v.id, f"{_primer_nombre(s, v)} {que} por {via} {_hhmm(ahora)}", origen="mensaje", s=s)
         return "resuelta"
+
+
+def _llamado_por_emergencia(s: Session, v: Viaje) -> bool:
+    """Una sola llamada de emergencia al pescador por episodio (hasta que la alerta se resuelva)."""
+    ultima = s.exec(select(func.max(Evento.id)).where(Evento.viaje_id == v.id, Evento.tipo == "alerta_resuelta")).one()
+    for e in s.exec(select(Evento).where(Evento.viaje_id == v.id, Evento.tipo == "llamada", Evento.id > (ultima or 0))):
+        if (e.detalle_json or {}).get("motivo") == "emergencia":
+            return True
+    return False
 
 
 def _primer_nombre(s: Session, v: Viaje) -> str:
@@ -444,6 +454,15 @@ def marcar_emergencia(
             s.commit()
         if _estado(v) not in ESTADOS_ALERTA:  # si ya está en alerta, no se repiten contactos ni deriva
             transicionar(v, Estado.ALERTA_CALETA, "emergencia declarada", s, detalle=detalle)
+        if pescador and not _llamado_por_emergencia(s, v):  # además, llamar al PESCADOR (rama de emergencia)
+            variables = {**_variables_llamada(s, v), "motivo": "emergencia", "detalle": detalle}
+            llamada_id = _accion(s, v, "llamar_emergencia", envios.llamar_viaje, v.id, pescador.telefono_e164,
+                                 "pescador", variables, "llamar_emergencia")
+            v.llamada_id = llamada_id
+            s.add(v)
+            _evento(s, v.id, "llamada", modo="pescador", motivo="emergencia", llamada_id=llamada_id,
+                    estado=envios.estado_llamada(llamada_id))
+            s.commit()
         return v
 
 
@@ -456,8 +475,8 @@ def registrar_resultado_llamada(viaje_id: int, contesto: bool, estado: str, deta
       tarde, después de escalar).
     - LLAMANDO: emergencia o no contestó → ALERTA_CALETA; no_claro → sigue (el scheduler escala).
     """
-    if modo is None and viaje_id >= OFFSET_VIAJE_FAMILIA:
-        modo, viaje_id = "familia", viaje_id - OFFSET_VIAJE_FAMILIA
+    if viaje_id >= OFFSET_VIAJE_FAMILIA:
+        modo, viaje_id = modo or "familia", viaje_id - OFFSET_VIAJE_FAMILIA
     modo = modo or "pescador"
     with LOCK, sesion() as s:
         v = _get(s, viaje_id)

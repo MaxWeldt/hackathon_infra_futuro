@@ -19,12 +19,16 @@ instrucciones de emergencia) salen por `mensaje()`, que elige WhatsApp o Telegra
 """
 import contextvars
 import logging
+import threading
 import uuid
+from datetime import datetime
+
+import httpx
 
 from sqlmodel import Session, select
 
-from backend import config, db
-from backend.models import Pescador
+from backend import config, db, reloj
+from backend.models import Evento, Pescador
 from backend.servicios import cuota, externos, notificaciones, telegram
 
 log = logging.getLogger(__name__)
@@ -148,6 +152,34 @@ def permiso_piloto(to: str, modo: str) -> tuple[bool, str]:
     return False, "no está en PILOTO_CONTACTOS (piloto: nunca se llama a otros números)"
 
 
+# ---- variables dinámicas de los agentes de ElevenLabs ----------------------------------------------------
+# Si falta UNA variable que el agente (prompt, primer mensaje o tool resultado_llamada) usa, ElevenLabs corta la
+# llamada apenas contestan (error 1008 "Missing required dynamic variables"). Por eso se envían SIEMPRE todas,
+# con un valor por defecto si falta el dato. Verificado con GET /v1/convai/agents/{id} (06-12-2026).
+VARIABLES_AGENTE = {
+    "pescador": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo"),
+    "familia": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo", "hora", "contacto", "relacion",
+                "sar_url"),
+}
+
+
+def completar_variables(modo: str, variables: dict | None) -> dict:
+    """Todas las variables que exige el agente `modo` (+ las extra que vengan). "modo" siempre = el agente."""
+    v = {k: x for k, x in (variables or {}).items() if x is not None and str(x).strip() != ""}
+    viaje_id = v.get("viaje_id", 0)
+    defectos = {
+        "producto": config.NOMBRE_PRODUCTO, "viaje_id": viaje_id, "nombre": "el pescador",
+        "embarcacion": "su embarcación", "caleta": config.CALETA_PRINCIPAL, "hora": "hace un rato",
+        "contacto": "familiar", "relacion": "contacto de emergencia",
+        "sar_url": f"{config.PUBLIC_BASE_URL.rstrip('/')}/sar/{viaje_id}",
+    }
+    for k in VARIABLES_AGENTE.get(modo, ()):
+        if k != "modo":
+            v.setdefault(k, defectos[k])
+    v["modo"] = modo
+    return v
+
+
 def llamar(to: str, modo: str, variables: dict) -> str | None:
     """Llamada saliente (agente de ElevenLabs). Lanza si la llamada real falla.
 
@@ -155,8 +187,10 @@ def llamar(to: str, modo: str, variables: dict) -> str | None:
     - LLAMADAS_REALES=false → solo imprime; devuelve un id "simulada-…" (la máquina de estados
       asume "no contestó" cuando vence ESPERA_RESULTADO_LLAMADA_MIN).
     - LLAMADAS_REALES=true y número fuera de TELEFONOS_PERMITIDOS → no llama; devuelve None.
+    Las variables se completan siempre (completar_variables): ninguna llamada sale sin "modo", "sar_url", etc.
     """
     to = config.normalizar_telefono(to)
+    variables = completar_variables(modo, variables)
     if config.MODO_PILOTO:
         permitido, motivo = permiso_piloto(to, modo)
         if not permitido:
@@ -206,16 +240,138 @@ def avisar_contactos(viaje_id: int, texto: str, llamar_tambien: bool = False, so
                 r.update(canal=via, estado=mensaje(tel, texto))
                 if llamar_tambien:
                     variables = variables or viajes.variables_llamada_familia(viaje_id, texto)
-                    r["llamada_id"] = llamar(tel, "familia", {**variables, "contacto": c["nombre"], "relacion": c["relacion"]})
+                    r["llamada_id"] = llamar_viaje(viaje_id, tel, "familia",
+                                                   {**variables, "contacto": c["nombre"], "relacion": c["relacion"]},
+                                                   "avisar_contactos")
             elif solo_whatsapp:  # aviso informativo: solo por mensaje, nunca llamada
                 r.update(canal=canal_activo(), estado=OMITIDO)
                 print(f"[aviso omitido] {tel} ({c['relacion']}): aviso informativo, no amerita llamada")
             else:
                 variables = variables or viajes.variables_llamada_familia(viaje_id, texto)
-                llamada_id = llamar(tel, "familia", {**variables, "contacto": c["nombre"], "relacion": c["relacion"]})
+                llamada_id = llamar_viaje(viaje_id, tel, "familia",
+                                          {**variables, "contacto": c["nombre"], "relacion": c["relacion"]},
+                                          "avisar_contactos")
                 r.update(canal="llamada", estado=estado_llamada(llamada_id), llamada_id=llamada_id)
         except Exception as e:  # noqa: BLE001
             log.warning("aviso a %s falló: %r", tel, e)
             r.update(estado=ERROR, **externos.detalle_de(e, "envios", "avisar_contactos"))
         resultados.append(r)
     return resultados
+
+
+# ---- seguimiento y reintento de llamadas reales -----------------------------------------------------------
+# Una llamada que falla al iniciar, o que termina en menos de DURACION_MINIMA_S sin resultado_llamada (cortada,
+# no contestada, agente mal configurado), se reintenta UNA vez a los REINTENTO_S segundos reales.
+# Todo queda como evento: "llamada_terminada" (estado, duración y motivo según ElevenLabs) y "llamada_reintento".
+REINTENTO_S = 60
+DURACION_MINIMA_S = 10
+SONDEO_S = 15  # si a los 60 s la llamada sigue en curso, se vuelve a mirar cada 15 s
+MAX_SONDEOS = 40  # ~10 min
+EN_CURSO = ("initiated", "in-progress", "processing")
+CONVERSACION_URL = "https://api.elevenlabs.io/v1/convai/conversations/{}"
+
+
+def programar(segundos: float, fn) -> None:
+    """Corre fn en un hilo a los `segundos` reales (los tests lo reemplazan)."""
+    def seguro():
+        try:
+            fn()
+        except Exception:  # noqa: BLE001
+            log.exception("seguimiento de llamada falló")
+
+    t = threading.Timer(segundos, seguro)
+    t.daemon = True
+    t.start()
+
+
+def conversacion(conversation_id: str) -> dict:
+    """Estado de una conversación en ElevenLabs (solo lectura)."""
+    r = httpx.get(CONVERSACION_URL.format(conversation_id), headers={"xi-api-key": config.ELEVENLABS_API_KEY},
+                  timeout=10)
+    r.raise_for_status()
+    c = r.json()
+    m = c.get("metadata") or {}
+    return {"estado": c.get("status"), "duracion_s": m.get("call_duration_secs"),
+            "motivo": m.get("termination_reason"), "error": m.get("error"),
+            "call_result": (m.get("phone_call") or {}).get("call_result")}
+
+
+def llamar_viaje(viaje_id: int, to: str, modo: str, variables: dict, accion: str = "llamada",
+                 intento: int = 1) -> str | None:
+    """llamar() con seguimiento: si falla al iniciar (intento 1) se programa el reintento y se relanza el error
+    (con extra "reintento_en_s"); si es una llamada real, se revisa en ElevenLabs a los REINTENTO_S segundos."""
+    to = config.normalizar_telefono(to)
+    try:
+        llamada_id = llamar(to, modo, variables)
+    except Exception as e:
+        if intento == 1:
+            motivo = f"falló al iniciar: {externos.detalle_de(e).get('error')}"
+            programar(REINTENTO_S, lambda: _reintentar(viaje_id, to, modo, variables, accion, motivo))
+            if isinstance(e, externos.ErrorExterno):
+                e.extra["reintento_en_s"] = REINTENTO_S
+        raise
+    if llamada_id and not es_simulada(llamada_id):
+        desde = reloj.ahora()
+        programar(REINTENTO_S, lambda: _revisar(viaje_id, to, modo, variables, accion, llamada_id, desde, intento, 0))
+    return llamada_id
+
+
+def _hubo_resultado(viaje_id: int, modo: str, desde: datetime) -> bool:
+    with Session(db.engine) as s:
+        eventos = s.exec(select(Evento).where(Evento.viaje_id == viaje_id, Evento.tipo == "resultado_llamada")).all()
+    return any(reloj.aware(e.ts) >= desde and (e.detalle_json or {}).get("modo", "pescador") == modo for e in eventos)
+
+
+def _revisar(viaje_id, to, modo, variables, accion, llamada_id, desde, intento, sondeos) -> None:
+    from backend.servicios import viajes
+
+    try:
+        info = externos.llamar(externos.ELEVENLABS, "conversacion", conversacion, llamada_id)
+    except Exception as e:  # noqa: BLE001
+        externos.registrar(e, viaje_id, accion=f"{accion}_seguimiento", llamada_id=llamada_id)
+        return
+    if info["estado"] in EN_CURSO and sondeos < MAX_SONDEOS:
+        programar(SONDEO_S, lambda: _revisar(viaje_id, to, modo, variables, accion, llamada_id, desde, intento,
+                                             sondeos + 1))
+        return
+    duracion = info.get("duracion_s") or 0
+    corta = duracion < DURACION_MINIMA_S and not _hubo_resultado(viaje_id, modo, desde)
+    with viajes.LOCK, viajes.sesion() as s:
+        viajes._evento(s, viaje_id, "llamada_terminada", llamada_id=llamada_id, modo=modo, telefono=to,
+                       intento=intento, corta_sin_resultado=corta, **info)
+        if info["estado"] == "failed" or info.get("error"):
+            externos.registrar({"servicio": externos.ELEVENLABS, "operacion": f"llamada_{modo}",
+                                "error": info.get("motivo") or info["estado"], "respuesta": info.get("error")},
+                               viaje_id, s=s, accion=accion, llamada_id=llamada_id, telefono=to)
+        s.commit()
+    if corta and intento == 1:
+        _reintentar(viaje_id, to, modo, variables, accion,
+                    f"terminó en {duracion} s sin resultado ({info.get('motivo') or info['estado']})")
+
+
+def _reintentar(viaje_id, to, modo, variables, accion, motivo) -> None:
+    """Segundo y último intento, solo si el viaje sigue en alerta (si ya se resolvió, no se molesta a nadie)."""
+    from backend.models import Estado, Viaje
+    from backend.servicios import viajes
+
+    with viajes.LOCK, viajes.sesion() as s:
+        v = s.get(Viaje, viaje_id)
+        estado = viajes._estado(v) if v else None
+        base = dict(intento=2, telefono=to, modo=modo, accion=accion, motivo=motivo)
+        if estado not in viajes.ESTADOS_RESOLUBLES:
+            viajes._evento(s, viaje_id, "llamada_reintento", **base, estado="cancelado",
+                           razon=f"el viaje ya está {estado.value if estado else 'borrado'}")
+            s.commit()
+            return
+        try:
+            llamada_id = llamar_viaje(viaje_id, to, modo, variables, accion, intento=2)
+            resultado = estado_llamada(llamada_id)
+        except Exception as e:  # noqa: BLE001
+            externos.registrar(e, viaje_id, s=s, accion=f"{accion}_reintento", telefono=to)
+            llamada_id, resultado = None, ERROR
+        if modo == "pescador" and llamada_id and estado == Estado.LLAMANDO:
+            v.llamada_id = llamada_id
+            s.add(v)
+        viajes._evento(s, viaje_id, "llamada_reintento", **base, llamada_id=llamada_id, estado=resultado)
+        s.commit()
+    print(f"[LLAMADA reintento] {modo} -> {to} viaje {viaje_id}: {resultado} ({motivo})")

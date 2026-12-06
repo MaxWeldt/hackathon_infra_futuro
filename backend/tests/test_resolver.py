@@ -132,12 +132,18 @@ def test_resultado_ok_de_la_familia_no_cambia(rx, como):
 
 
 # ------------------------------------------------------------------ bordes
-def test_las_llamadas_del_agente_familia_llevan_el_offset(rx):
+def test_las_llamadas_llevan_modo_y_el_viaje_id_real(rx):
     vid = _llevar_a(Estado.ALERTA_CALETA)
     variables = {to: v for to, modo, v in rx["llamar"] if modo == "familia"}
-    assert variables[ROSA]["viaje_id"] == vid + viajes.OFFSET_VIAJE_FAMILIA
+    assert variables[ROSA]["viaje_id"] == vid and variables[ROSA]["modo"] == "familia"
     pescador = [v for to, modo, v in rx["llamar"] if modo == "pescador"]
-    assert pescador and pescador[0]["viaje_id"] == vid
+    assert pescador and pescador[0]["viaje_id"] == vid and pescador[0]["modo"] == "pescador"
+
+
+def test_resultado_con_offset_y_modo_igual_se_entiende(rx):
+    vid = _llevar_a(Estado.ALERTA_CALETA)  # llamadas viejas: viaje_id + offset (aunque la tool ya mande modo)
+    viajes.registrar_resultado_llamada(vid + viajes.OFFSET_VIAJE_FAMILIA, True, "ok", "", modo="familia")
+    assert _viaje().estado == Estado.ALERTA_CALETA and _eventos(vid, "resultado_llamada")[-1]["modo"] == "familia"
 
 
 @pytest.mark.parametrize("texto", ["no estamos bien", "hola, cómo va", "estamos mal"])

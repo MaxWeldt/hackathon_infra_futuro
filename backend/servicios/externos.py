@@ -30,10 +30,16 @@ ULTIMOS_ERRORES: deque = deque(maxlen=50)
 _LOCK = threading.Lock()
 
 
+MAX_RESPUESTA = 20_000  # caracteres del body de la respuesta que se guardan en error_externo
+
+
 class ErrorExterno(Exception):
-    def __init__(self, servicio: str, operacion: str, detalle: str):
+    def __init__(self, servicio: str, operacion: str, detalle: str, http_status: int | None = None,
+                 respuesta: str | None = None):
         super().__init__(f"{servicio}.{operacion}: {detalle}")
         self.servicio, self.operacion, self.detalle = servicio, operacion, detalle
+        self.http_status, self.respuesta = http_status, respuesta
+        self.extra: dict = {}  # p. ej. {"reintento_en_s": 60}
 
 
 def llamar(servicio: str, operacion: str, fn, *args, timeout: float | None = None, **kwargs):
@@ -48,12 +54,26 @@ def llamar(servicio: str, operacion: str, fn, *args, timeout: float | None = Non
     except ErrorExterno:
         raise
     except Exception as e:  # noqa: BLE001
+        respuesta = getattr(e, "response", None)  # httpx.HTTPStatusError: el body explica la falla (ElevenLabs)
+        if respuesta is not None:
+            try:
+                status, cuerpo = respuesta.status_code, respuesta.text
+            except Exception:  # noqa: BLE001
+                status, cuerpo = None, None
+            if cuerpo is not None:
+                raise ErrorExterno(servicio, operacion, f"HTTP {status}: {cuerpo[:300]}", status,
+                                   cuerpo[:MAX_RESPUESTA]) from e
         raise ErrorExterno(servicio, operacion, repr(e)[:300]) from e
 
 
 def detalle_de(e: Exception, servicio: str = "", operacion: str = "") -> dict:
     if isinstance(e, ErrorExterno):
-        return {"servicio": e.servicio, "operacion": e.operacion, "error": e.detalle}
+        d = {"servicio": e.servicio, "operacion": e.operacion, "error": e.detalle}
+        if e.http_status is not None:
+            d["http_status"] = e.http_status
+        if e.respuesta is not None:
+            d["respuesta"] = e.respuesta  # body completo (p. ej. el JSON de error de ElevenLabs)
+        return {**d, **e.extra}
     return {"servicio": servicio, "operacion": operacion, "error": repr(e)[:300]}
 
 

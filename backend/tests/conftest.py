@@ -59,6 +59,10 @@ def _config_segura(tmp_path, monkeypatch):
     # Las notas de voz usan Groq Whisper; en los tests, el mock de stt_tts (y sin red). Se busca al llamar,
     # así cada test puede reemplazar stt_tts.transcribir. Los tests de Groq usan transcripcion.transcribir_groq.
     monkeypatch.setattr(transcripcion, "transcribir", lambda url, ct=None: stt_tts.transcribir(url, ct))
+    # Seguimiento/reintento de llamadas: sin hilos ni consultas a ElevenLabs (los tests de reintento lo activan)
+    from backend.servicios import envios
+
+    monkeypatch.setattr(envios, "programar", lambda segundos, fn: None)
 
 
 @pytest.fixture(autouse=True)
