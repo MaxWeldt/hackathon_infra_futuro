@@ -57,7 +57,9 @@ _PREFIJO_BOTE = re.compile(r"^((mi|la|el)\s+(bote|barco|lancha|embarcaci[oó]n|n
 _NOMBRE_BOTE_EN_MENSAJE = re.compile(
     r"(?:\b(?:(?:mi|el|la)\s+)?(?:bote|barco|lancha|embarcaci[oó]n|nave)"
     r"(?:\s+(?:se\s+llama|es|llamad[oa])|\s*:)"
-    r"|\bse\s+llama)\s+([^,.;!?]+)",
+    r"|\bse\s+llama"
+    r"|\b(?:voy|vamos)\s+en\s+(?:(?:mi|el|la)\s+)?(?:bote|barco|lancha|embarcaci[oó]n|nave))"
+    r"\s+([^,.;!?]+)",
     re.I,
 )
 
@@ -252,8 +254,6 @@ def procesar_update(update: dict) -> None:
         voz = msg.get("voice") or msg.get("audio")
         if config.MODO_PILOTO and texto and not voz and "location" not in msg and _guardar_embarcacion(chat_id, tel, texto):
             return
-        if texto:
-            _actualizar_embarcacion_desde_mensaje(tel, texto)
 
         num_media, media_url, content_type = 0, None, None
         if voz:
@@ -270,7 +270,12 @@ def procesar_update(update: dict) -> None:
 
         marca = envios.CANAL_RESPUESTA.set("telegram")  # todo lo que responda este pipeline sale por Telegram
         try:
-            whatsapp.procesar_mensaje(tel, texto, num_media, media_url, content_type, lat, lon)
+            whatsapp.procesar_mensaje(
+                tel, texto, num_media, media_url, content_type, lat, lon,
+                al_obtener_texto=lambda texto_obtenido: _actualizar_embarcacion_desde_mensaje(
+                    tel, texto_obtenido
+                ),
+            )
         finally:
             envios.CANAL_RESPUESTA.reset(marca)
     except Exception:  # noqa: BLE001
