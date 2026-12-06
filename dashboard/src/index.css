@@ -93,3 +93,8 @@ dd { margin: 0; }
 .leyenda-prob .p90 { background: color-mix(in srgb, var(--rojo) 15%, transparent); margin-left: 8px; }
 .ver-todos { margin-top: 4px; padding: 6px 0; background: none; border: none; color: var(--marca); font-size: 15px; font-weight: 600; cursor: pointer; }
 
+/* Partículas sobre el mapa y selector Viento | Corriente */
+.capa-particulas { opacity: .6; pointer-events: none; }
+.selector-capa { position: absolute; top: 12px; left: 56px; z-index: 1000; display: flex; padding: 3px; background: color-mix(in srgb, var(--superficie) 92%, transparent); border: 1px solid var(--borde); border-radius: 10px; }
+.selector-capa button { padding: 6px 14px; background: none; border: none; border-radius: 7px; color: var(--texto-suave); font-size: 14px; font-weight: 600; cursor: pointer; }
+.selector-capa button.activo { background: var(--marca); color: #04221D; }

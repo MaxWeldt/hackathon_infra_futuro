@@ -5,6 +5,7 @@ import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 import Logo from './components/Logo'
+import CapaParticulas, { type TipoCapa } from './CapaParticulas'
 
 // Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
@@ -52,6 +53,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [demo, setDemo] = useState(false)
   const [msg, setMsg] = useState('')
   const [todosEventos, setTodosEventos] = useState(false)
+  const [capa, setCapa] = useState<TipoCapa>('viento')
   const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
 
   useEffect(() => {
@@ -134,10 +136,11 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
         <div className="mapa-wrap">
           <MapContainer center={inicio.centro} zoom={inicio.zoom} className="mapa">
             <Vuelo activo={volar} />
+            <CapaParticulas tipo={capa} />
             {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
             <TileLayer
               url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-              attribution="&copy; OpenStreetMap"
+              attribution="&copy; OpenStreetMap · Datos: Open-Meteo"
               className="tiles-oscuras"
             />
             {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
@@ -174,7 +177,15 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
             })}
           </MapContainer>
 
-          {alertas.length > 0 && (
+          <div className="selector-capa" role="group" aria-label="Partículas en el mapa">
+          {(['viento', 'corriente'] as const).map((t) => (
+            <button key={t} className={capa === t ? 'activo' : ''} aria-pressed={capa === t} onClick={() => setCapa(t)}>
+              {t === 'viento' ? 'Viento' : 'Corriente'}
+            </button>
+          ))}
+        </div>
+
+        {alertas.length > 0 && (
             <div className="alertas">
               {alertas.map((v) => (
                 <button key={v.id} className={`tarjeta-alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
