@@ -5,7 +5,7 @@ import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 import Logo from './components/Logo'
-import CapaParticulas, { type TipoCapa } from './CapaParticulas'
+import CapaParticulas, { LIMITES, ZOOM_MIN, type TipoCapa } from './CapaParticulas'
 
 // Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
@@ -159,7 +159,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
 
       <main>
         <div className="mapa-wrap">
-          <MapContainer center={inicio.centro} zoom={inicio.zoom} className="mapa">
+          <MapContainer center={inicio.centro} zoom={inicio.zoom} minZoom={ZOOM_MIN} maxBounds={LIMITES} maxBoundsViscosity={1} className="mapa">
             <Vuelo activo={volar} />
             <CapaParticulas tipo={capa} />
             {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}

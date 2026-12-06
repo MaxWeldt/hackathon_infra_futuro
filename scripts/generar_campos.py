@@ -7,13 +7,14 @@ Crea en dashboard/public/data/ (formato leaflet-velocity, m/s):
   - viento_global.json   viento a 10 m, grilla global de 10°
   - viento_biobio.json   viento a 10 m, caja alrededor de Caleta Tumbes, 0,05°
   - corriente_biobio.json corriente superficial, misma caja (null en tierra)
+  - viento_region.json / corriente_region.json  Valparaíso→Valdivia a 0,25° (al alejar el zoom)
 
 Formato: lista de dos registros [U (este), V (norte)], cada uno con
 header {nx, ny, lo1, la1, lo2, la2, dx, dy, ...} y data de norte a sur y de oeste a este.
 Puntos sin dato van como null.
 
 Es una foto del momento: los JSON se suben al repo para que la demo funcione sin internet.
-Solo usa la biblioteca estándar. Hace ~2.100 consultas-punto a Open-Meteo a ~600/min (tarda ~4 min; no correrlo en bucle).
+Solo usa la biblioteca estándar. Todo: ~3.600 consultas-punto a ~600/min (~7 min; no correrlo en bucle).
 """
 from __future__ import annotations
 
@@ -111,10 +112,17 @@ def campo(nombre_archivo: str, lats: list[float], lons: list[float], d: float, t
 
 
 if __name__ == "__main__":
-    # Global: 10° (36 × 19). Polos incluidos para que el globo no tenga borde.
-    campo("viento_global.json", *grilla(90, -90, -180, 170, 10), 10, "viento")
-    # Biobío: caja de ~1,3° alrededor de Caleta Tumbes (-36,63, -73,10), 0,05° (27 × 27)
-    caja = grilla(-36.0, -37.3, -73.9, -72.6, 0.05)
-    campo("viento_biobio.json", *caja, 0.05, "viento")
-    campo("corriente_biobio.json", *caja, 0.05, "corriente")
+    import sys
+    caja = grilla(-36.0, -37.3, -73.9, -72.6, 0.05)  # ~1,3° alrededor de Caleta Tumbes (-36,63, -73,10), 0,05°
+    region = grilla(-33.0, -40.0, -77.0, -71.0, 0.25)  # Valparaíso→Valdivia, 0,25° (25 × 29): lo que se ve al alejar el zoom
+    trabajos = {
+        "viento_global.json": (*grilla(90, -90, -180, 170, 10), 10, "viento"),  # 36 × 19, polos incluidos
+        "viento_biobio.json": (*caja, 0.05, "viento"),
+        "corriente_biobio.json": (*caja, 0.05, "corriente"),
+        "viento_region.json": (*region, 0.25, "viento"),
+        "corriente_region.json": (*region, 0.25, "corriente"),
+    }
+    # python scripts/generar_campos.py [archivo.json ...]  → solo esos (sin argumentos: todos)
+    for nombre in sys.argv[1:] or trabajos:
+        campo(nombre, *trabajos[nombre])
     print(f"Listo: {SALIDA}")

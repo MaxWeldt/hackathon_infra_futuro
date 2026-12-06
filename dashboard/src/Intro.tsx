@@ -79,7 +79,7 @@ export default function Intro({ onFin, zoomFinal }: { onFin: () => void; zoomFin
       if (!campo || !vivo) return
       const centro = (): [number, number] => [-rot[0], -rot[1]]
       anim = animar({
-        canvas: cp, campo, n: 3000, gradosPorFrame: 0.01,
+        canvas: cp, campos: [campo], n: 3000, gradosPorFrame: 0.01,
         proyectar: (lon, lat) => (geoDistance([lon, lat], centro()) > Math.PI / 2 - 0.05 ? null : (proj([lon, lat]) as [number, number])),
         // nacer en un píxel al azar de la pantalla que caiga sobre el globo
         nacer: () => {

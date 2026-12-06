@@ -6,28 +6,36 @@ import { useMap } from 'react-leaflet'
 import { animar, cargarCampo, type Campo } from './particulas'
 
 export type TipoCapa = 'viento' | 'corriente'
-const ARCHIVO: Record<TipoCapa, string> = { viento: '/data/viento_biobio.json', corriente: '/data/corriente_biobio.json' }
+// detalle 0,05° alrededor de Tumbes y, al alejar el zoom, la región Valparaíso→Valdivia a 0,25°
+const ARCHIVOS: Record<TipoCapa, string[]> = {
+  viento: ['/data/viento_biobio.json', '/data/viento_region.json'],
+  corriente: ['/data/corriente_biobio.json', '/data/corriente_region.json'],
+}
+/** Límites del mapa = área de la región: no se puede alejar ni arrastrar más allá de donde hay datos */
+export const LIMITES: [[number, number], [number, number]] = [[-40, -77], [-33, -71]]
+export const ZOOM_MIN = 8
 // La corriente es ~20 veces más lenta que el viento: se exagera su velocidad visual y se ajustan los cortes de color
 const AJUSTE: Record<TipoCapa, { escala: number; cortes: [number, number, number]; n: number }> = {
   viento: { escala: 1, cortes: [3, 7, 12], n: 1800 },
   corriente: { escala: 15, cortes: [0.1, 0.25, 0.45], n: 1400 },
 }
 const PX_POR_FRAME_10MS = 1.2
-const cache = new Map<TipoCapa, Promise<Campo | null>>()
+const cache = new Map<TipoCapa, Promise<Campo[]>>()
 
 export default function CapaParticulas({ tipo }: { tipo: TipoCapa }) {
   const map = useMap()
-  const [campo, setCampo] = useState<Campo | null>(null)
+  const [campos, setCampos] = useState<Campo[]>([])
 
   useEffect(() => {
     let vivo = true
-    if (!cache.has(tipo)) cache.set(tipo, cargarCampo(ARCHIVO[tipo]))
-    cache.get(tipo)!.then((c) => vivo && setCampo(c))
+    // un archivo que falla se descarta; sin ninguno, no hay partículas y el mapa sigue igual
+    if (!cache.has(tipo)) cache.set(tipo, Promise.all(ARCHIVOS[tipo].map(cargarCampo)).then((cs) => cs.filter((c): c is Campo => !!c)))
+    cache.get(tipo)!.then((cs) => vivo && setCampos(cs))
     return () => { vivo = false }
   }, [tipo])
 
   useEffect(() => {
-    if (!campo) return
+    if (!campos.length) return
     const pane = map.getPane('particulas') ?? map.createPane('particulas')
     pane.style.zIndex = '350' // tiles 200 < partículas < overlays (botes, zona) 400
     pane.style.pointerEvents = 'none'
@@ -47,7 +55,7 @@ export default function CapaParticulas({ tipo }: { tipo: TipoCapa }) {
     ubicar()
 
     const anim = animar({
-      canvas, campo, n: aj.n, cortes: aj.cortes, gradosPorFrame: kZoom(),
+      canvas, campos, n: aj.n, cortes: aj.cortes, gradosPorFrame: kZoom(),
       proyectar: (lon, lat) => {
         const p = map.latLngToContainerPoint([lat, lon])
         return [p.x * dpr, p.y * dpr]
@@ -70,7 +78,7 @@ export default function CapaParticulas({ tipo }: { tipo: TipoCapa }) {
       anim.detener()
       canvas.remove()
     }
-  }, [campo, map, tipo])
+  }, [campos, map, tipo])
 
   return null
 }

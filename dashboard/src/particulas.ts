@@ -45,7 +45,8 @@ export const COLORES = ['#0E3B4A', '#1F8F80', '#3CC4AE', '#9BEADB']
 
 export interface Opciones {
   canvas: HTMLCanvasElement
-  campo: Campo
+  /** en orden de preferencia: se usa el primero que tenga dato (detalle de la caleta → región) */
+  campos: Campo[]
   n: number
   /** lon/lat → píxeles del canvas, o null si no se ve (p. ej. el otro lado del globo) */
   proyectar: (lon: number, lat: number) => [number, number] | null
@@ -95,7 +96,8 @@ export function animar(o: Opciones) {
 
     const lotes: number[][] = COLORES.map(() => [])
     for (const p of ps) {
-      const w = p.edad < p.vida ? muestrear(o.campo, p.lon, p.lat) : null
+      let w: [number, number] | null = null
+      if (p.edad < p.vida) for (const c of o.campos) if ((w = muestrear(c, p.lon, p.lat))) break
       if (!w) { Object.assign(p, nueva()); continue }
       const a = o.proyectar(p.lon, p.lat)
       const k = o.gradosPorFrame
