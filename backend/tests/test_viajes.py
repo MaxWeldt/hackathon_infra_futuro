@@ -304,12 +304,14 @@ def test_toda_transicion_escribe_evento(viaje_id, reloj_falso, llamadas):
 
 def test_accion_que_falla_no_rompe_la_maquina(viaje_id, reloj_falso, llamadas, monkeypatch):
     def falla(*a, **k):
-        raise RuntimeError("Twilio caído")
+        raise RuntimeError("ElevenLabs caído")
 
     monkeypatch.setattr(notificaciones, "llamar", falla)
     llevar_a(viaje_id, reloj_falso, Estado.LLAMANDO)
     assert estado(viaje_id) == Estado.LLAMANDO
-    assert len(eventos(viaje_id, "error_accion")) == 1
+    (ev,) = eventos(viaje_id, "error_externo")
+    assert ev.detalle_json["servicio"] == "elevenlabs" and "ElevenLabs caído" in ev.detalle_json["error"]
+    assert ev.detalle_json["accion"] == "llamar"
 
 
 def test_simular_silencio_dispara_atrasado_en_el_proximo_tick(viaje_id, reloj_falso, llamadas):

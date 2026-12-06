@@ -44,6 +44,9 @@ def _config_segura(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "VELUM_API_KEY", "")
     monkeypatch.setattr(config, "TELEFONO_SINDICATO", "")
     monkeypatch.setattr(config, "SCHEDULER_ACTIVO", False)
+    from backend.servicios import externos
+
+    externos.ULTIMOS_ERRORES.clear()
 
 
 @pytest.fixture(autouse=True)

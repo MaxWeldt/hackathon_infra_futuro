@@ -15,7 +15,7 @@ import logging
 import uuid
 
 from backend import config
-from backend.servicios import cuota, notificaciones
+from backend.servicios import cuota, externos, notificaciones
 
 log = logging.getLogger(__name__)
 
@@ -55,7 +55,7 @@ def whatsapp(to: str, texto: str, audio_url: str | None = None) -> str:
         cuota.registrar("whatsapp", OMITIDO, to, texto, n)
         return OMITIDO
     try:
-        notificaciones.enviar_whatsapp(to, texto, audio_url)
+        externos.llamar(externos.TWILIO, "enviar_whatsapp", notificaciones.enviar_whatsapp, to, texto, audio_url)
     except Exception:
         cuota.registrar("whatsapp", ERROR, to, texto, n)
         raise
@@ -81,7 +81,7 @@ def llamar(to: str, modo: str, variables: dict) -> str | None:
         cuota.registrar("llamada", OMITIDO, to, modo)
         return None
     try:
-        llamada_id = notificaciones.llamar(to, modo, variables)
+        llamada_id = externos.llamar(externos.ELEVENLABS, f"llamar_{modo}", notificaciones.llamar, to, modo, variables)
     except Exception:
         cuota.registrar("llamada", ERROR, to, modo)
         raise
@@ -95,7 +95,8 @@ def avisar_contactos(viaje_id: int, texto: str, llamar_tambien: bool = False, so
     - Destino demo → WhatsApp (y además llamada si llamar_tambien).
     - Otros contactos → LLAMADA "familia" (salvo solo_whatsapp=True: avisos informativos, como el plan
       de zarpe, que no justifican llamar → se omiten).
-    Un contacto que falla no detiene a los demás. Devuelve [{telefono, relacion, canal, estado}].
+    Un contacto que falla no detiene a los demás. Devuelve [{telefono, relacion, canal, estado}]; los que
+    fallaron traen además {servicio, operacion, error} (el llamador registra el evento "error_externo").
     """
     from backend.servicios import viajes  # import tardío: viajes también importa este módulo
 
@@ -117,7 +118,7 @@ def avisar_contactos(viaje_id: int, texto: str, llamar_tambien: bool = False, so
                 llamada_id = llamar(tel, "familia", {**variables, "contacto": c["nombre"], "relacion": c["relacion"]})
                 r.update(canal="llamada", estado=estado_llamada(llamada_id), llamada_id=llamada_id)
         except Exception as e:  # noqa: BLE001
-            log.exception("aviso a %s falló", tel)
-            r.update(estado=ERROR, error=repr(e))
+            log.warning("aviso a %s falló: %r", tel, e)
+            r.update(estado=ERROR, **externos.detalle_de(e, "envios", "avisar_contactos"))
         resultados.append(r)
     return resultados

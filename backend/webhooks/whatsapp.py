@@ -10,6 +10,9 @@ audio → stt_tts.transcribir → parser_llm.parsear → según la intención:
 - checkin / otro con viaje abierto → viajes.registrar_checkin (cualquier mensaje cuenta, context.md 6.2)
 
 Idempotencia: Twilio reintenta si no respondemos a tiempo; cada MessageSid se procesa una sola vez.
+Bloqueo por teléfono: los mensajes de un mismo número se procesan de a uno (dos "salgo..." seguidos
+no crean dos viajes). El webhook SIEMPRE responde 200 con TwiML, pase lo que pase.
+Servicios externos (Twilio, ElevenLabs, Open-Meteo, Velum) vía servicios/externos.py: timeout + "error_externo".
 """
 import logging
 import threading
@@ -17,13 +20,13 @@ import time
 from collections import OrderedDict
 from datetime import timedelta
 
-from fastapi import APIRouter, BackgroundTasks, Form
+from fastapi import APIRouter, BackgroundTasks, Request
 from fastapi.responses import Response
 from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import ESTADOS_ACTIVOS, Caleta, Embarcacion, Estado, Pescador, Viaje
-from backend.servicios import envios, mensajes, parser_llm, riesgo, stt_tts, viajes
+from backend.servicios import envios, externos, mensajes, parser_llm, stt_tts, viajes
 
 router = APIRouter(prefix="/webhooks")
 log = logging.getLogger(__name__)
@@ -44,6 +47,7 @@ _LOCK = threading.Lock()
 _SIDS: "OrderedDict[str, float]" = OrderedDict()
 _MAX_SIDS = 2000
 BORRADORES: dict[str, dict] = {}  # teléfono → parseo parcial de un zarpe
+_LOCKS_TEL: dict[str, threading.Lock] = {}  # teléfono → lock (mensajes del mismo número, de a uno)
 BORRADOR_TTL_S = 15 * 60  # segundos reales
 
 
@@ -59,6 +63,11 @@ def _primera_vez(sid: str) -> bool:
         return True
 
 
+def _lock_de(tel: str) -> threading.Lock:
+    with _LOCK:
+        return _LOCKS_TEL.setdefault(tel, threading.Lock())
+
+
 def _borrador(tel: str) -> dict | None:
     b = BORRADORES.get(tel)
     if b and time.time() - b["_t"] > BORRADOR_TTL_S:
@@ -68,28 +77,32 @@ def _borrador(tel: str) -> dict | None:
 
 
 # ------------------------------------------------------------------ webhook
+def _num(valor, tipo, defecto=None):
+    try:
+        return tipo(valor) if valor not in (None, "") else defecto
+    except (TypeError, ValueError):
+        return defecto
+
+
 @router.post("/whatsapp")
-async def whatsapp(
-    background: BackgroundTasks,
-    From: str = Form(""),
-    Body: str = Form(""),
-    NumMedia: int = Form(0),
-    MediaUrl0: str | None = Form(None),
-    MediaContentType0: str | None = Form(None),
-    Latitude: float | None = Form(None),
-    Longitude: float | None = Form(None),
-    MessageSid: str = Form(""),
-):
-    print(
-        f"[WA] de={From} body={Body!r} media={NumMedia} {MediaUrl0} {MediaContentType0} "
-        f"pos=({Latitude},{Longitude}) sid={MessageSid}"
-    )
-    if _primera_vez(MessageSid):
-        background.add_task(
-            procesar_mensaje, From, Body, NumMedia, MediaUrl0, MediaContentType0, Latitude, Longitude
-        )
-    else:
-        print(f"[WA] {MessageSid} duplicado: ignorado")
+async def whatsapp(request: Request, background: BackgroundTasks):
+    """Nunca responde 500 ni 422: un formulario raro o un error interno igual devuelven TwiML vacío
+    (si no, Twilio reintenta y el pescador no recibe nada)."""
+    try:
+        f = await request.form()
+        From, Body, sid = str(f.get("From") or ""), str(f.get("Body") or ""), str(f.get("MessageSid") or "")
+        num_media = _num(f.get("NumMedia"), int, 0)
+        media_url, content_type = f.get("MediaUrl0"), f.get("MediaContentType0")
+        lat, lon = _num(f.get("Latitude"), float), _num(f.get("Longitude"), float)
+        print(f"[WA] de={From} body={Body!r} media={num_media} {media_url} {content_type} pos=({lat},{lon}) sid={sid}")
+        if not From:
+            print("[WA] mensaje sin remitente: ignorado")
+        elif _primera_vez(sid):
+            background.add_task(procesar_mensaje, From, Body, num_media, media_url, content_type, lat, lon)
+        else:
+            print(f"[WA] {sid} duplicado: ignorado")
+    except Exception:  # noqa: BLE001
+        log.exception("webhook de WhatsApp falló (se responde 200 igual)")
     return Response(content=TWIML_VACIO, media_type="application/xml; charset=utf-8")
 
 
@@ -98,8 +111,8 @@ def _enviar(tel: str, texto: str, audio_url: str | None = None, viaje_id: int | 
     """Respuesta al pescador vía envios (cuota). Si se omite y hay viaje, queda el evento 'whatsapp_omitido'."""
     try:
         estado = envios.whatsapp(tel, texto, audio_url)
-    except Exception:  # noqa: BLE001
-        log.exception("enviar_whatsapp falló")
+    except Exception as e:  # noqa: BLE001
+        externos.registrar(e, viaje_id, servicio=externos.TWILIO, operacion="enviar_whatsapp", accion="respuesta")
         return
     if estado == envios.OMITIDO and viaje_id:
         with viajes.LOCK, viajes.sesion() as s:
@@ -146,16 +159,17 @@ def _caleta_dict(s: Session, caleta_id: int | None) -> dict:
     return {"id": c.id, "nombre": c.nombre, "lat": c.lat, "lon": c.lon} if c else {}
 
 
-def _texto_de(body: str, num_media: int, media_url: str | None, content_type: str | None) -> str | None:
+def _texto_de(body: str, num_media: int, media_url: str | None, content_type: str | None,
+              viaje_id: int | None = None) -> str | None:
     """Texto del mensaje; si trae audio, lo transcribe. None si el audio no se pudo transcribir."""
     texto = (body or "").strip()
     if num_media and media_url and (content_type or "").startswith("audio"):
         try:
-            transcrito = stt_tts.transcribir(media_url, content_type)
+            transcrito = externos.llamar(externos.STT_TTS, "transcribir", stt_tts.transcribir, media_url, content_type)
             print(f"[WA] transcripción: {transcrito!r}")
             texto = f"{texto} {transcrito}".strip()
-        except Exception:  # noqa: BLE001
-            log.exception("transcribir falló")
+        except Exception as e:  # noqa: BLE001
+            externos.registrar(e, viaje_id, servicio=externos.STT_TTS, operacion="transcribir")
             return texto or None
     return texto
 
@@ -169,9 +183,10 @@ def procesar_mensaje(
     lat: float | None = None,
     lon: float | None = None,
 ) -> None:
-    tel = from_.replace("whatsapp:", "").strip()
+    tel = config.normalizar_telefono(from_)
     try:
-        _procesar(tel, body, num_media, media_url, content_type, lat, lon)
+        with _lock_de(tel):  # dos mensajes seguidos del mismo número: el segundo espera al primero
+            _procesar(tel, body, num_media, media_url, content_type, lat, lon)
     except Exception:  # noqa: BLE001
         log.exception("procesar_mensaje falló")
         print(f"[WA] error procesando mensaje de {tel}")
@@ -188,7 +203,7 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
         caleta = _caleta_dict(s, p.caleta_id)  # caleta del pescador (origen por defecto)
         pescador_id, activo_id = p.id, (activo.id if activo else None)
 
-    texto = _texto_de(body, num_media, media_url, content_type)
+    texto = _texto_de(body, num_media, media_url, content_type, activo_id)
     if texto is None:
         _enviar(tel, TXT_NO_ENTENDI_AUDIO)
         return
@@ -293,19 +308,17 @@ def _crear_viaje(tel: str, pescador_id: int, caleta: dict, parseo: dict, emergen
 def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
     ahora = reloj.ahora()
     eta = parser_llm.eta_a_datetime(parseo["eta_local"])
-    try:
-        r = riesgo.evaluar(parseo["zona_lat"], parseo["zona_lon"], ahora, eta)
-    except Exception:  # noqa: BLE001
-        log.exception("riesgo.evaluar falló")
-        r = {"semaforo": None, "razon": "Sin pronóstico disponible"}
+    r, error_riesgo = externos.evaluar_riesgo(parseo["zona_lat"], parseo["zona_lon"], ahora, eta)  # ≤ 5 s
     v = _crear_viaje(tel, pescador_id, caleta, parseo, semaforo=r)
+    if error_riesgo:
+        externos.registrar(error_riesgo, v.id)
     texto = mensajes.zarpe_confirmado(v, r)
     audio_url = None
     if config.NOTA_DE_VOZ:  # mientras no esté integrada: solo texto (1 mensaje en vez de 2)
         try:
-            audio_url = stt_tts.sintetizar(texto)
-        except Exception:  # noqa: BLE001
-            log.exception("sintetizar falló")
+            audio_url = externos.llamar(externos.STT_TTS, "sintetizar", stt_tts.sintetizar, texto)
+        except Exception as e:  # noqa: BLE001
+            externos.registrar(e, v.id, servicio=externos.STT_TTS, operacion="sintetizar")
     _enviar(tel, texto, audio_url, viaje_id=v.id)
     with Session(db.engine) as s:
         p = s.get(Pescador, pescador_id)
@@ -316,7 +329,10 @@ def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
         f"Le avisaremos si no responde."
     )
     try:  # aviso informativo: solo WhatsApp (al destino demo); no amerita llamar a la familia
-        envios.avisar_contactos(v.id, plan, solo_whatsapp=True)
-    except Exception:  # noqa: BLE001
-        log.exception("avisar_contactos falló")
+        for res in envios.avisar_contactos(v.id, plan, solo_whatsapp=True):
+            if res.get("estado") == envios.ERROR:
+                externos.registrar({k: res.get(k) for k in ("servicio", "operacion", "error")}, v.id,
+                                   accion="aviso_plan", telefono=res.get("telefono"))
+    except Exception as e:  # noqa: BLE001
+        externos.registrar(e, v.id, servicio="envios", operacion="aviso_plan")
     print(f"[WA] zarpe registrado: viaje {v.id} semáforo={r.get('semaforo')}")

@@ -17,7 +17,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import ESTADOS_ACTIVOS, Caleta, Viaje
-from backend.servicios import cuota, parser_llm, scheduler
+from backend.servicios import cuota, externos, parser_llm, scheduler
 
 OK, FALLA, AVISO = "✅", "❌", "⚠️"
 TIMEOUT_RED_S = 5
@@ -173,6 +173,16 @@ def check_sindicato() -> dict:
                   bloqueante=False)
 
 
+def check_errores_externos() -> dict:
+    errores = list(externos.ULTIMOS_ERRORES)
+    if not errores:
+        return _check("Errores externos", OK, "Ninguno desde que partió el servidor", bloqueante=False)
+    u = errores[-1]
+    return _check("Errores externos", AVISO,
+                  f"{len(errores)} desde que partió el servidor; último: {u['servicio']}.{u['operacion']} → {u['error']}"[:300],
+                  bloqueante=False)
+
+
 # ------------------------------------------------------------------ resultado
 def preflight() -> dict:
     with ThreadPoolExecutor(max_workers=2) as pool:  # los dos checks de red en paralelo
@@ -181,7 +191,7 @@ def preflight() -> dict:
             check_db(), check_scheduler(), check_reloj(), check_whatsapp(), check_llamadas(),
             check_twilio(), check_elevenlabs(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
-            check_cuota(), check_sindicato(),
+            check_cuota(), check_sindicato(), check_errores_externos(),
         ]
     bloqueantes = [c for c in checks if c["bloqueante"] and not c["ok"]]
     return {

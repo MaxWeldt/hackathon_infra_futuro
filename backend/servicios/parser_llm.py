@@ -436,14 +436,20 @@ def parsear(texto: str, caleta: dict, caletas: list[dict] | None = None) -> dict
     datos, fuente = rx, "regex"
     if llm_configurado() and (texto or "").strip():
         try:
-            datos = parsear_llm(texto, base)
+            from backend.servicios import externos  # tope duro aunque el proveedor se cuelgue
+
+            datos = externos.llamar(externos.VELUM, "parsear", parsear_llm, texto, base)
             fuente = "llm"
             for k in ("zona_desc", "millas", "rumbo", "tripulantes", "eta_local"):  # el regex rellena huecos
                 if datos.get(k) is None and rx.get(k) is not None:
                     datos[k] = rx[k]
-        except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError) as e:
+        except Exception as e:  # noqa: BLE001 — cualquier falla del LLM → regex (parsear nunca lanza)
+            from backend.servicios import externos
+
+            datos, fuente = rx, "regex"
             log.warning("LLM falló, uso regex: %r", e)
             print(f"[parser] LLM falló ({type(e).__name__}), uso regex")
+            externos.registrar(e, servicio=externos.VELUM, operacion="parsear")
 
     es_emergencia = bool(datos.get("es_emergencia")) or rx["es_emergencia"]  # seguridad: basta con uno
     intencion = "emergencia" if es_emergencia else datos["intencion"]

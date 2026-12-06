@@ -17,7 +17,7 @@ from sqlmodel import Session
 
 from backend import config, db, reloj
 from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
-from backend.servicios import deriva, envios, mensajes
+from backend.servicios import deriva, envios, externos, mensajes
 
 log = logging.getLogger(__name__)
 
@@ -57,13 +57,25 @@ def _get(s: Session, viaje_id: int) -> Viaje:
 
 
 def _accion(s: Session, v: Viaje, nombre: str, fn, *args, **kwargs):
-    """Ejecuta una acción externa; si falla, lo registra como Evento y sigue (no rompe la máquina)."""
+    """Ejecuta una acción; si falla, lo registra como Evento y sigue (no rompe la máquina).
+    Falla de un servicio externo → evento "error_externo"; cualquier otra → "error_accion"."""
     try:
         return fn(*args, **kwargs)
+    except externos.ErrorExterno as e:
+        externos.registrar(e, v.id, s=s, accion=nombre)
+        return None
     except Exception as e:  # noqa: BLE001
         log.exception("Falló acción %s del viaje %s", nombre, v.id)
         _evento(s, v.id, "error_accion", accion=nombre, error=repr(e))
         return None
+
+
+def _errores_de_avisos(s: Session, v: Viaje, resultados: list[dict] | None, accion: str) -> None:
+    """avisar_contactos no se detiene por un contacto que falla: aquí cada falla queda como "error_externo"."""
+    for r in resultados or []:
+        if r.get("estado") == envios.ERROR:
+            externos.registrar({k: r.get(k) for k in ("servicio", "operacion", "error")}, v.id, s=s,
+                               accion=accion, telefono=r.get("telefono"), relacion=r.get("relacion"))
 
 
 def _whatsapp(s: Session, v: Viaje, tel: str, texto: str, accion: str) -> str | None:
@@ -117,7 +129,8 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         lat = v.ultima_lat if v.ultima_lat is not None else v.zona_lat
         lon = v.ultima_lon if v.ultima_lon is not None else v.zona_lon
         t0 = v.ultima_pos_ts or v.ultimo_contacto_ts or v.salida_ts
-        res = _accion(s, v, "deriva", deriva.simular, lat, lon, t0)
+        res = _accion(s, v, "deriva", externos.llamar, externos.OPEN_METEO, "deriva", deriva.simular, lat, lon, t0,
+                      timeout=10)  # deriva = Open-Meteo (3 s, con fixture) + Monte Carlo
         if res is not None:
             v.deriva_json = json.dumps(res, default=str)
             s.add(v)
@@ -125,6 +138,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         texto = mensajes.alerta_familia(v)
         res = _accion(s, v, "avisar_contactos", envios.avisar_contactos, v.id, texto, llamar_tambien=True)
         _evento(s, v.id, "alerta_contactos", texto=texto, resultados=res)
+        _errores_de_avisos(s, v, res, "avisar_contactos")
 
     elif estado == Estado.ALERTA_SAR:
         sar_url = sar_url_de(v.id)  # vista del dashboard (Rafa); los datos: GET /api/viajes/{id}/sar
@@ -139,7 +153,8 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
             _accion(s, v, "alerta_sindicato", envios.llamar, sindicato, "familia", variables)
             destino, via = sindicato, "llamada"
         else:  # sin sindicato configurado: a los contactos de emergencia, para que el aviso no se pierda
-            _accion(s, v, "alerta_sindicato", envios.avisar_contactos, v.id, texto)
+            res = _accion(s, v, "alerta_sindicato", envios.avisar_contactos, v.id, texto)
+            _errores_de_avisos(s, v, res, "alerta_sindicato")
             destino, via = "contactos (TELEFONO_SINDICATO no configurado)", "contactos"
         _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto, destino=destino, via=via)
 
