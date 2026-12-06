@@ -2,12 +2,12 @@
 import json
 from datetime import timedelta
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlmodel import Session, or_, select
 
 from backend import config, reloj
 from backend.db import get_session
-from backend.seguridad import solo_local
+from backend.seguridad import para_publico, solo_local
 from backend.models import ESTADOS_ACTIVOS, Embarcacion, Estado, Evento, Pescador, Viaje
 from backend.servicios import sar, viajes
 
@@ -46,7 +46,7 @@ def get_reloj():
 
 
 @router.get("/viajes")
-def listar_viajes(s: Session = Depends(get_session)):
+def listar_viajes(request: Request, s: Session = Depends(get_session)):
     limite = reloj.ahora() - VENTANA_RECIENTES
     q = (
         select(Viaje)
@@ -59,11 +59,11 @@ def listar_viajes(s: Session = Depends(get_session)):
         )
         .order_by(Viaje.id)
     )
-    return [_viaje_dict(v, s) for v in s.exec(q).all()]
+    return para_publico(request, [_viaje_dict(v, s) for v in s.exec(q).all()])
 
 
 @router.get("/viajes/{viaje_id}")
-def detalle_viaje(viaje_id: int, s: Session = Depends(get_session)):
+def detalle_viaje(viaje_id: int, request: Request, s: Session = Depends(get_session)):
     v = s.get(Viaje, viaje_id)
     if v is None:
         raise HTTPException(404, "Viaje no encontrado")
@@ -71,7 +71,7 @@ def detalle_viaje(viaje_id: int, s: Session = Depends(get_session)):
     eventos = s.exec(select(Evento).where(Evento.viaje_id == viaje_id).order_by(Evento.ts, Evento.id)).all()
     d["eventos"] = [e.model_dump() for e in eventos]
     d["riesgo"] = {"semaforo": v.semaforo, "razon": v.semaforo_razon}
-    return d
+    return para_publico(request, d)
 
 
 @router.post("/viajes/{viaje_id}/resolver", dependencies=[Depends(solo_local)])
@@ -92,9 +92,9 @@ def resolver(viaje_id: int, motivo: str = "sin detalle", s: Session = Depends(ge
 
 
 @router.get("/viajes/{viaje_id}/sar")
-def paquete_sar(viaje_id: int, s: Session = Depends(get_session)):
+def paquete_sar(viaje_id: int, request: Request, s: Session = Depends(get_session)):
     """Paquete SAR (context.md 6.4): JSON + "texto" para leer por teléfono. Horas en hora de Chile."""
     p = sar.paquete_sar(viaje_id, s)
     if p is None:
         raise HTTPException(404, "Viaje no encontrado")
-    return p
+    return para_publico(request, p)
