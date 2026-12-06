@@ -1,6 +1,6 @@
 """Tests de riesgo.py sin internet: se reemplaza la API por datos sintéticos."""
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import pytest
 
@@ -100,3 +100,11 @@ def test_endpoint(monkeypatch):
         "lat": -36.62, "lon": -73.33, "desde": "2026-12-06T06:00", "hasta": "2026-12-06T18:00"})
     assert r.status_code == 200
     assert set(r.json()) >= {"semaforo", "razon", "max_ola_m", "max_rafaga_kn", "hora_peor", "serie"}
+
+
+def test_reloj_simulado_fuera_del_pronostico_igual_tiene_datos(monkeypatch):
+    """Con DEMO_SPEED el reloj se adelanta días: no debe caer en 'No tengo datos del mar'."""
+    con_api(monkeypatch, olas=[1.0] * 24, rafagas=[10] * 24)  # datos solo del 06/12
+    desde = DESDE + timedelta(days=10)
+    r = riesgo.evaluar(-36.6, -73.3, desde, desde + timedelta(hours=4))
+    assert r["max_ola_m"] is not None and r["serie"]

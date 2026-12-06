@@ -66,3 +66,13 @@ def test_contrato_y_tiempo_con_fixture(monkeypatch):
         assert -37.5 < lat < -36 and -74.5 < lon < -72.5  # [lat, lon], cerca de Talcahuano
         assert len(x["poligono_50"]) >= 3 and len(x["poligono_90"]) >= 3
         assert all(len(p) == 2 for p in x["poligono_90"])
+
+
+def test_reloj_simulado_fuera_del_pronostico_usa_la_misma_hora():
+    t = T0 + np.arange(0, 48) * 3600.0  # 2 días de datos, corriente que cambia con la hora
+    corr = (t, np.zeros_like(t), np.sin(2 * np.pi * (t - T0) / 86400))
+    quieto = (t, np.zeros_like(t), np.zeros_like(t))
+    adentro = T0 + 3 * 3600
+    afuera = adentro + 10 * 86400  # reloj simulado 10 días adelante
+    t_corrido = deriva._dentro_del_pronostico(quieto, corr, afuera, 6)
+    assert t[0] <= t_corrido and t_corrido + 6 * 3600 <= t[-1] and (t_corrido - adentro) % 86400 == 0
