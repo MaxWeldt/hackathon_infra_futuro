@@ -99,6 +99,11 @@ export const setEstado = async (id: number, estado: Estado) => {
   }
   return { ok: true }
 }
+export const resolver = async (id: number, motivo: string) => {
+  const v = viajes.find((x) => x.id === id)
+  if (v) v.eventos.push({ id: Date.now() + 1, viaje_id: id, ts: ts(0), tipo: 'alerta_resuelta', detalle_json: { motivo } })
+  return setEstado(id, 'EN_MAR')
+}
 
 export const getSar = async (id: number): Promise<Sar> => {
   const v = await getViaje(id)

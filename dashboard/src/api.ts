@@ -101,6 +101,8 @@ export const getReloj = () => (USE_MOCK ? mock.getReloj() : req<Reloj>('GET', '/
 export const postReset = () => (USE_MOCK ? mock.reset() : req('POST', '/api/demo/reset'))
 export const postSimularSilencio = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ATRASADO') : req('POST', `/api/demo/simular_silencio/${id}`))
 export const postEscalar = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ALERTA_SAR') : req('POST', `/api/demo/escalar/${id}`))
+export const postResolver = (id: number, motivo = 'Caleta') =>
+  USE_MOCK ? mock.resolver(id, motivo) : req('POST', `/api/viajes/${id}/resolver?motivo=${encodeURIComponent(motivo)}`)
 
 // SQLite devuelve datetimes sin zona: son UTC.
 export const parseTs = (s: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z')

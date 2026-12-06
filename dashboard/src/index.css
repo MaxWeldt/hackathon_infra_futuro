@@ -79,6 +79,8 @@ dd { margin: 0; }
 .tarjeta-alerta small { font-size: 14px; opacity: .85; text-transform: uppercase; letter-spacing: .04em; }
 .tarjeta-alerta.sel { border-color: #fff; }
 @keyframes tarjeta-alerta { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--rojo) 35%, transparent); } }
+.tarjeta-resuelta { padding: 10px 14px; background: #14532D; color: #fff; border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); font-size: 16px; }
+.boton-salvo { display: block; width: 100%; margin: 10px 0 0; padding: 12px; background: var(--marca); color: #04221D; border: none; border-radius: 8px; font: 700 15px Inter, system-ui, sans-serif; cursor: pointer; }
 .boton-sar { display: block; margin: 14px 0 0; padding: 12px; background: var(--rojo-fondo); color: #fff; text-align: center; font-weight: 700; border-radius: 8px; text-decoration: none; }
 
 
