@@ -104,7 +104,9 @@ Abrir `http://localhost:8000/`. Teclas: **D** muestra los controles de demo, **P
 sin enviar nada. `"listo": true` = se puede presentar.
 
 **5. Modo demo** (por defecto). Reloj simulado (`DEMO_SPEED=60`: 1 min real = 1 h) y datos de ejemplo. Controles:
-`POST /api/demo/reset`, `/avanzar?minutos=N`, `/simular_silencio/{id}` y `/escalar/{id}`. Interruptores del `.env`:
+`POST /api/demo/reset`, `/avanzar?minutos=N`, `/simular_silencio/{id}` y `/escalar/{id}`. Estos controles y
+"Resolver alerta" solo funcionan desde el propio PC (`http://localhost:8000`): por el link público de ngrok responden
+403 y el dashboard los oculta. Interruptores del `.env`:
 
 | Variable | Efecto |
 |---|---|
