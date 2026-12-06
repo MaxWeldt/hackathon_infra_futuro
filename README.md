@@ -15,6 +15,17 @@ curl localhost:8000/health   # {"ok":true}
 Para WhatsApp: `ngrok http 8000`, poner `PUBLIC_BASE_URL` en `.env` y configurar el webhook
 del sandbox de Twilio en `https://<ngrok>/webhooks/whatsapp`.
 
+## Transcripción de audio
+
+Configura `GROQ_API_KEY` en `.env` y envía el archivo como multipart en el campo `audio`:
+
+```bash
+curl -F "audio=@/ruta/a/tu/audio.mp3" http://localhost:8000/transcribir
+```
+
+Reemplaza `/ruta/a/tu/audio.mp3` por la ruta del archivo local. La respuesta contiene el texto
+transcrito en español: `{"texto":"..."}`.
+
 ## Ramas
 Todo va a `dev` (ramas `feat/…`, `fix/…`, `docs/…`); `main` solo la versión final.
 
