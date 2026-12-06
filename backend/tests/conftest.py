@@ -48,6 +48,11 @@ def _config_segura(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "TELEGRAM_WEBHOOK_SECRET", "")
     monkeypatch.setattr(config, "TELEFONO_SINDICATO", "")
     monkeypatch.setattr(config, "SCHEDULER_ACTIVO", False)
+    # Modo demo aunque el .env diga MODO_PILOTO=true (los tests del piloto lo activan con monkeypatch)
+    for nombre, valor in {"MODO_PILOTO": False, "MODO": "demo", "PILOTO_CONTACTOS": [], "PILOTO_LLAMAR_PESCADOR": True,
+                          "TRANSCRIPCION": "stt_tts", "GROQ_API_KEY": "", "DEMO_SPEED": 60.0,
+                          "INTERVALO_CHECKIN_MIN_DEFAULT": 120, "GRACIA_CHECKIN_MIN": 20, "GRACIA_ETA_MIN": 30}.items():
+        monkeypatch.setattr(config, nombre, valor)
     from backend.servicios import externos
 
     externos.ULTIMOS_ERRORES.clear()

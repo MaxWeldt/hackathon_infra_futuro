@@ -88,6 +88,12 @@ instrucciones de emergencia) van por un bot de Telegram. Las llamadas no cambian
    (el reset de la demo conserva el vínculo). Desde ahí escribe, manda notas de voz o su ubicación como en WhatsApp.
 5. `GET /api/demo/preflight` → "Canal Telegram" muestra el bot, el webhook y los pescadores vinculados.
 
+## Piloto real en Tongoy (`MODO_PILOTO=true`)
+
+Reloj real, pescadores reales inscritos por Telegram, contactos de emergencia reemplazados por los
+celulares del equipo (`PILOTO_CONTACTOS`) y base propia (`piriguin_piloto.db`, la demo no se toca).
+Pasos exactos (encender, verificar, exportar, respaldar y volver a demo): **[docs/piloto.md](docs/piloto.md)**.
+
 ## Flujo de ramas (detalle)
 
 - Partir siempre de `dev`: `git checkout dev && git pull origin dev && git checkout -b feat/<tarea>`.

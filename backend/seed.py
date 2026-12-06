@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
-from backend import db, reloj
+from backend import config, db, reloj
 from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
 
 # Caletas reales, coordenadas EN TIERRA (en la caleta). Fuente: OpenStreetMap/Nominatim.
@@ -56,10 +56,13 @@ VIAJES = [
 ]
 
 
-def seed(reset: bool = False, ahora: datetime | None = None) -> bool:
+def seed(reset: bool = False, ahora: datetime | None = None, piloto: bool | None = None) -> bool:
     """Carga los datos de demo. Sin reset, no hace nada si ya hay datos. Devuelve True si sembró.
 
-    `ahora` fija la hora de referencia de los viajes (para que el reset sea determinista)."""
+    `ahora` fija la hora de referencia de los viajes (para que el reset sea determinista).
+    `piloto` (por defecto config.MODO_PILOTO): SOLO las caletas. Los pescadores reales se inscriben por
+    Telegram; no hay pescadores de relleno ni viajes fantasma."""
+    piloto = config.MODO_PILOTO if piloto is None else piloto
     if reset:
         db.reset_db()  # borra la DB completa (tablas incluidas) y la recrea
     else:
@@ -72,6 +75,9 @@ def seed(reset: bool = False, ahora: datetime | None = None) -> bool:
         caletas = [Caleta(**c) for c in CALETAS]
         s.add_all(caletas)
         s.flush()
+        if piloto:
+            s.commit()
+            return True
         caleta = caletas[0]  # Tongoy (principal)
 
         pescadores = []

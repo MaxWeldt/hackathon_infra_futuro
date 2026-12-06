@@ -41,7 +41,7 @@ def _ultima_resolucion(viaje_id: int, s: Session) -> dict | None:
 
 @router.get("/reloj")
 def get_reloj():
-    return {"ahora": reloj.ahora().isoformat(), "demo_speed": config.DEMO_SPEED}
+    return {"ahora": reloj.ahora().isoformat(), "demo_speed": config.DEMO_SPEED, "modo": config.MODO}
 
 
 @router.get("/viajes")
