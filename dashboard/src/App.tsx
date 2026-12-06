@@ -38,6 +38,7 @@ export default function App() {
   const [offline, setOffline] = useState(false)
   const [demo, setDemo] = useState(false)
   const [msg, setMsg] = useState('')
+  const [todosEventos, setTodosEventos] = useState(false)
   const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
 
   useEffect(() => {
@@ -189,8 +190,17 @@ export default function App() {
               <p>Cargando…</p>
             ) : (
               <>
-                <h2>{sel.embarcacion?.nombre ?? `Viaje ${sel.id}`}</h2>
-                <div className="estado" style={{ background: ESTILO[sel.estado].color }}>{sel.estado.replace('_', ' ')}</div>
+                <h2>{nombre(sel)}</h2>
+                <div className="estado" style={{ background: ESTILO[sel.estado].color }}>{ESTILO[sel.estado].label}</div>
+                {enAlerta(sel) && (
+                  <a className="boton-sar" href={`/sar/${sel.id}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
+                )}
+                {sel.semaforo && (
+                  <div className="semaforo">
+                    <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
+                    <div><b>Riesgo al zarpar: {sel.semaforo}</b><div>{sel.semaforo_razon}</div></div>
+                  </div>
+                )}
                 <dl>
                   <dt>Patrón</dt><dd>{sel.pescador?.nombre ?? '—'}</dd>
                   <dt>Tripulantes</dt><dd>{sel.tripulantes}</dd>
@@ -199,24 +209,20 @@ export default function App() {
                   <dt>Regreso</dt><dd>{api.hora(sel.eta_ts)}</dd>
                   <dt>Último contacto</dt><dd>{api.hora(sel.ultimo_contacto_ts)}</dd>
                 </dl>
-                {sel.semaforo && (
-                  <div className="semaforo">
-                    <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
-                    {sel.semaforo_razon}
-                  </div>
-                )}
-                {enAlerta(sel) && (
-                  <a className="boton-sar" href={`/sar/${sel.id}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
-                )}
                 <h3>Eventos</h3>
                 <ol className="timeline">
-                  {[...sel.eventos].reverse().map((e) => (
+                  {[...sel.eventos].reverse().slice(0, todosEventos ? undefined : 5).map((e) => (
                     <li key={e.id}>
-                      <time>{api.hora(e.ts)}</time> <b>{e.tipo.replace('_', ' ')}</b>
+                      <time>{api.hora(e.ts)}</time> <b>{e.tipo.replaceAll('_', ' ')}</b>
                       <div>{resumen(e)}</div>
                     </li>
                   ))}
                 </ol>
+                {sel.eventos.length > 5 && (
+                  <button className="ver-todos" onClick={() => setTodosEventos((x) => !x)}>
+                    {todosEventos ? 'Ver menos' : `Ver todos (${sel.eventos.length})`}
+                  </button>
+                )}
               </>
             )}
           </aside>
