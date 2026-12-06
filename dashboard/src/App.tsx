@@ -116,13 +116,6 @@ export default function App() {
         <div className="reloj">{reloj ? api.hora(reloj.ahora) : '--:--'}<small>hora simulada</small></div>
       </header>
 
-      {alertas.map((v) => (
-        <div key={v.id} className="banner" onClick={() => setSelId(v.id)}>
-          {v.estado === 'ALERTA_SAR' ? 'ALERTA SAR' : 'ALERTA'}: {nombre(v)} sin contacto desde las {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)}
-          <span> · {v.tripulantes} a bordo · ver zona de búsqueda</span>
-        </div>
-      ))}
-
       <main>
         <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
           {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
@@ -164,6 +157,18 @@ export default function App() {
             )
           })}
         </MapContainer>
+
+        {alertas.length > 0 && (
+          <div className="alertas">
+            {alertas.map((v) => (
+              <button key={v.id} className={`alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
+                <b>⚠ {nombre(v)}</b>
+                <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                <small>{ESTILO[v.estado].label}</small>
+              </button>
+            ))}
+          </div>
+        )}
 
         {derivaLeyenda && (
           <div className="leyenda">
