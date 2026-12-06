@@ -83,8 +83,10 @@ export interface Sar {
   texto: string
 }
 
-// VITE_API_BASE (nombre que usa Lucas) o VITE_API_URL; sin '/' final
-const BASE = (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '')
+// VITE_API_BASE (nombre que usa Lucas) o VITE_API_URL; sin '/' final. Sin definir: en `npm run dev`, el backend en
+// localhost:8000; en el build, el MISMO origen que la página (el backend sirve el dashboard: localhost o el link de
+// ngrok). Antes el build caía a localhost:8000 y, por ngrok, el navegador del visitante buscaba la API en su propio PC.
+const BASE = (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_URL ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')).replace(/\/$/, '')
 // Plan B en vivo: abrir /?mock=1 pasa al mock sin reiniciar nada
 export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true' || new URLSearchParams(location.search).has('mock')
 
