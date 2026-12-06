@@ -97,6 +97,17 @@ def _interp(s: Serie, t: float) -> tuple[float, float]:
     return float(np.interp(t, s[0], s[1])), float(np.interp(t, s[0], s[2]))  # fuera de rango: valor del borde
 
 
+def _dentro_del_pronostico(viento: Serie, corriente: Serie, t0_s: float, horas_max: float) -> float:
+    """Corre t0 en días enteros hasta que [t0, t0+horas_max] quepa en los datos (misma hora del día).
+    Con DEMO_SPEED el reloj simulado se sale del pronóstico en ~70 min reales."""
+    ini, fin, dia = max(viento[0][0], corriente[0][0]), min(viento[0][-1], corriente[0][-1]), 86400
+    if t0_s + horas_max * 3600 > fin:
+        t0_s -= math.ceil((t0_s + horas_max * 3600 - fin) / dia) * dia
+    if t0_s < ini:  # serie más corta que la ventana o t0 antes de los datos
+        t0_s += math.ceil((ini - t0_s) / dia) * dia
+    return t0_s
+
+
 def monte_carlo(viento: Serie, corriente: Serie, t0_s: float, horas: list[int], alpha: float, n: int, seed: int = 0) -> dict[int, np.ndarray]:
     """Posiciones (n, 2) en metros (x este, y norte) relativas al punto inicial, para cada hora pedida."""
     rng = np.random.default_rng(seed)  # semilla fija: la demo da siempre la misma zona
@@ -139,7 +150,7 @@ def simular(
         t0 = t0.replace(tzinfo=timezone.utc)  # la DB guarda UTC sin zona
     (viento, corriente), fuente = _forzantes(round(lat, 2), round(lon, 2), int(time.time() // 1800))
     alpha = config.LEEWAY_ALPHA.get(objeto, config.LEEWAY_ALPHA["bote_volcado"])
-    nubes = monte_carlo(viento, corriente, t0.timestamp(), horas, alpha, n)
+    nubes = monte_carlo(viento, corriente, _dentro_del_pronostico(viento, corriente, t0.timestamp(), max(horas)), horas, alpha, n)
     return {
         "t0": t0.isoformat(),
         "objeto": objeto,
