@@ -13,7 +13,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from datetime import datetime
 
-from sqlmodel import Session
+from sqlmodel import Session, func, select
 
 from backend import config, db, reloj
 from backend.models import Caleta, Embarcacion, Estado, Evento, Pescador, Viaje
@@ -24,6 +24,16 @@ log = logging.getLogger(__name__)
 LOCK = threading.RLock()
 
 ESTADOS_ALERTA = (Estado.ALERTA_CALETA, Estado.ALERTA_SAR)
+ESTADOS_RESOLUBLES = (Estado.ATRASADO, Estado.LLAMANDO, *ESTADOS_ALERTA)  # el pescador confirma → EN_MAR
+
+# Los dos agentes de ElevenLabs comparten la MISMA tool "resultado_llamada" (sin campo de agente). Para que el
+# resultado de una llamada del agente FAMILIA no resuelva la alerta, sus llamadas llevan viaje_id + este offset
+# (variable dinámica viaje_id): registrar_resultado_llamada lo reconoce y solo lo registra.
+OFFSET_VIAJE_FAMILIA = 1_000_000
+
+TXT_RESUELTA_PESCADOR = "Recibido, quedamos tranquilos. Cuídense."
+TXT_RESUELTA_CONTACTOS = ("{producto}: {nombre} (embarcación {embarcacion}) se comunicó y está bien. "
+                          "La alerta quedó resuelta. Gracias.")
 
 
 # ---------------------------------------------------------------- utilidades
@@ -204,7 +214,8 @@ def variables_llamada_familia(viaje_id: int, mensaje: str = "") -> dict:
     with sesion() as s:
         v = _get(s, viaje_id)
         ultimo = v.ultimo_contacto_ts or v.salida_ts
-        return {**_variables_llamada(s, v), "hora": reloj.a_local(ultimo).strftime("%H:%M"), "mensaje": mensaje}
+        return {**_variables_llamada(s, v), "hora": reloj.a_local(ultimo).strftime("%H:%M"), "mensaje": mensaje,
+                "viaje_id": v.id + OFFSET_VIAJE_FAMILIA}  # ver OFFSET_VIAJE_FAMILIA
 
 
 def _variables_llamada(s: Session, v: Viaje) -> dict:
@@ -265,22 +276,115 @@ def crear_viaje(
 
 
 def registrar_checkin(
-    viaje_id: int, lat: float | None = None, lon: float | None = None, texto: str = "", s: Session | None = None
+    viaje_id: int, lat: float | None = None, lon: float | None = None, texto: str = "", s: Session | None = None,
+    confirma: bool | None = None, canal: str | None = None,
 ) -> Viaje:
-    """Cualquier mensaje del pescador cuenta como check-in (context.md 6.2). Desde ATRASADO o LLAMANDO vuelve a EN_MAR."""
+    """Mensaje del pescador con viaje abierto (ver mensaje_del_pescador)."""
+    with LOCK, sesion(s) as s:
+        mensaje_del_pescador(viaje_id, texto, lat, lon, confirma=confirma, canal=canal, s=s)
+        return _get(s, viaje_id)
+
+
+def mensaje_del_pescador(
+    viaje_id: int, texto: str = "", lat: float | None = None, lon: float | None = None,
+    confirma: bool | None = None, canal: str | None = None, s: Session | None = None,
+) -> str:
+    """Todo mensaje cuenta como contacto (context.md 6.2). Devuelve qué pasó con la alerta:
+
+    - "resuelta": ATRASADO/LLAMANDO con cualquier mensaje no negativo, o ALERTA_* con confirmación
+      explícita (check-in, "ok", "todo bien" o ubicación) → EN_MAR + evento alerta_resuelta + avisos.
+    - "pide_confirmacion": hay alerta pero el mensaje no confirma (o es negativo: "no estamos bien").
+    - "anotado": no había alerta.
+    Los mensajes con es_emergencia NO pasan por aquí (marcar_emergencia): nunca resuelven.
+    """
+    from backend.servicios import parser_llm  # import tardío
+
+    con_posicion = lat is not None and lon is not None
+    if confirma is None:
+        confirma = con_posicion or parser_llm.es_confirmacion(texto)
+    negativo = parser_llm.es_negativo(texto)
     with LOCK, sesion(s) as s:
         v = _get(s, viaje_id)
         ahora = reloj.ahora()
         v.ultimo_contacto_ts = ahora
-        if lat is not None and lon is not None:
+        if con_posicion:
             v.ultima_lat, v.ultima_lon, v.ultima_pos_ts = lat, lon, ahora
         s.add(v)
         _evento(s, v.id, "checkin", lat=lat, lon=lon, texto=texto)
         s.commit()
-        if _estado(v) in (Estado.ATRASADO, Estado.LLAMANDO):
-            transicionar(v, Estado.EN_MAR, "check-in recibido", s)
-        # En ALERTA_* el contacto queda registrado, pero el estado lo decide un humano (escalar o regreso).
-        return v
+        estado = _estado(v)
+        if estado not in ESTADOS_RESOLUBLES:
+            return "anotado"
+        resuelve = (confirma or estado in (Estado.ATRASADO, Estado.LLAMANDO)) and not negativo
+        if not resuelve:
+            return "pide_confirmacion"
+        via = (canal or envios.canal_activo()).capitalize().replace("Whatsapp", "WhatsApp")
+        solo_ubicacion = con_posicion and (texto or "").strip() in ("", "(ubicación)")
+        que = "mandó su ubicación" if solo_ubicacion else "respondió OK"
+        resolver_alerta(v.id, f"{_primer_nombre(s, v)} {que} por {via} {_hhmm(ahora)}", origen="mensaje", s=s)
+        return "resuelta"
+
+
+def _primer_nombre(s: Session, v: Viaje) -> str:
+    p = s.get(Pescador, v.pescador_id)
+    return (p.nombre.split()[0] if p and p.nombre else "El pescador")
+
+
+def _hhmm(ts: datetime) -> str:
+    return reloj.a_local(ts).strftime("%H:%M")
+
+
+def _contactos_ya_alertados(s: Session, v: Viaje) -> bool:
+    """¿Se avisó a familia/sindicato en esta alerta (desde la última resolución)?"""
+    ultima = s.exec(select(func.max(Evento.id)).where(Evento.viaje_id == v.id, Evento.tipo == "alerta_resuelta")).one()
+    q = select(Evento.id).where(Evento.viaje_id == v.id, Evento.tipo.in_(("alerta_contactos", "paquete_sar")),
+                                Evento.id > (ultima or 0))
+    return s.exec(q).first() is not None
+
+
+def resolver_alerta(
+    viaje_id: int, motivo: str, origen: str = "mensaje", s: Session | None = None, avisar_pescador: bool = True
+) -> bool:
+    """ATRASADO/LLAMANDO/ALERTA_* → EN_MAR (sigue monitoreado). Devuelve False si no había alerta.
+
+    Reinicia los timers de check-in, limpia llamada_id, avisa al pescador por su canal y, si ya se había
+    alertado a familia/sindicato, les avisa SOLO por mensaje (Telegram/WhatsApp vinculado); a quien no tenga
+    canal no se le llama de nuevo: queda registrado en el evento "alerta_resuelta".
+    """
+    with LOCK, sesion(s) as s:
+        v = _get(s, viaje_id)
+        anterior = _estado(v)
+        if anterior not in ESTADOS_RESOLUBLES:
+            return False
+        alertados = _contactos_ya_alertados(s, v)
+        ahora = reloj.ahora()
+        v.ultimo_contacto_ts = ahora  # el próximo check-in se pide tras el intervalo completo
+        v.checkin_pedido_ts = None
+        v.llamada_id = None
+        s.add(v)
+        s.commit()
+        transicionar(v, Estado.EN_MAR, motivo, s)  # estado_desde_ts = ahora
+        pescador = s.get(Pescador, v.pescador_id)
+        if avisar_pescador and pescador:
+            _mensaje(s, v, pescador.telefono_e164, TXT_RESUELTA_PESCADOR, "alerta_resuelta")
+        avisos = []
+        if alertados:
+            emb = s.get(Embarcacion, v.embarcacion_id)
+            texto = TXT_RESUELTA_CONTACTOS.format(producto=config.NOMBRE_PRODUCTO,
+                                                  nombre=pescador.nombre if pescador else "el pescador",
+                                                  embarcacion=emb.nombre if emb else "")
+            for c in obtener_contactos(v.id):
+                via = envios.canal(c["telefono"], s)
+                aviso = {"telefono": c["telefono"], "relacion": c["relacion"]}
+                if via == "llamada":  # sin canal de mensajes: no se llama de nuevo, solo queda registrado
+                    aviso.update(canal="ninguno", estado="solo_registro")
+                else:
+                    aviso.update(canal=via, estado=_mensaje(s, v, c["telefono"], texto, "aviso_alerta_resuelta"))
+                avisos.append(aviso)
+        _evento(s, v.id, "alerta_resuelta", motivo=motivo, origen=origen, desde=anterior.value, avisos=avisos)
+        s.commit()
+        print(f"[viajes] alerta resuelta viaje {v.id} ({anterior.value} → EN_MAR): {motivo}")
+        return True
 
 
 def registrar_regreso(viaje_id: int, s: Session | None = None) -> Viaje:
@@ -320,23 +424,32 @@ def marcar_emergencia(
         return v
 
 
-def registrar_resultado_llamada(viaje_id: int, contesto: bool, estado: str, detalle: str) -> None:
-    """Webhook del agente de voz. estado: ok | emergencia | no_claro.
+def registrar_resultado_llamada(viaje_id: int, contesto: bool, estado: str, detalle: str, modo: str | None = None) -> None:
+    """Webhook de los agentes de voz. estado: ok | emergencia | no_claro.
 
-    Solo actúa si el viaje está LLAMANDO (un resultado tardío o duplicado solo queda en el log).
+    - Agente FAMILIA (modo="familia" o viaje_id ≥ OFFSET_VIAJE_FAMILIA): solo se registra; NUNCA resuelve
+      (la familia no ve al pescador).
+    - Agente PESCADOR, estado "ok": resuelve la alerta desde ATRASADO, LLAMANDO o ALERTA_* (aunque llegue
+      tarde, después de escalar).
+    - LLAMANDO: emergencia o no contestó → ALERTA_CALETA; no_claro → sigue (el scheduler escala).
     """
+    if modo is None and viaje_id >= OFFSET_VIAJE_FAMILIA:
+        modo, viaje_id = "familia", viaje_id - OFFSET_VIAJE_FAMILIA
+    modo = modo or "pescador"
     with LOCK, sesion() as s:
         v = _get(s, viaje_id)
-        _evento(s, v.id, "resultado_llamada", contesto=contesto, estado=estado, detalle=detalle)
+        _evento(s, v.id, "resultado_llamada", contesto=contesto, estado=estado, detalle=detalle, modo=modo)
         s.commit()
-        if _estado(v) != Estado.LLAMANDO:
+        actual = _estado(v)
+        if modo != "pescador" or actual not in ESTADOS_RESOLUBLES:
             return
         if contesto and estado == "ok":
-            v.ultimo_contacto_ts = reloj.ahora()
-            s.add(v)
-            s.commit()
-            transicionar(v, Estado.EN_MAR, "llamada: está bien", s)
-        elif estado == "emergencia" or not contesto:
+            resolver_alerta(v.id, f"{_primer_nombre(s, v)} confirmó por llamada que está bien {_hhmm(reloj.ahora())}",
+                            origen="llamada", s=s)
+            return
+        if actual != Estado.LLAMANDO:
+            return  # resultado tardío que no confirma: queda registrado, la alerta sigue
+        if estado == "emergencia" or not contesto:
             motivo = "llamada: emergencia" if estado == "emergencia" else "llamada: no contestó"
             transicionar(v, Estado.ALERTA_CALETA, motivo, s, detalle=detalle)
         # no_claro con contesto=True: sigue LLAMANDO; el scheduler escala si vence la espera.

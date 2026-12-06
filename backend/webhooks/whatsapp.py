@@ -40,6 +40,8 @@ TXT_SIN_VIAJE_REGRESO = "No tengo un viaje abierto a su nombre. ¡Que esté bien
 TXT_YA_EN_MAR = "Ya tiene un viaje abierto. Cuando vuelva a tierra, avíseme con un 'llegué'."
 TXT_NO_ENTENDI_AUDIO = "No pude escuchar bien el audio. ¿Me lo puede repetir o escribir?"
 TXT_ERROR = "Tuve un problema procesando su mensaje. ¿Me lo puede repetir?"
+TXT_CONFIRMAR = ("Recibimos su mensaje y la caleta está atenta. ¿Están bien? Responda OK o mande su ubicación; "
+                 "si necesitan ayuda, escriba AUXILIO.")
 TXT_NO_REGISTRADO = "Su número no está registrado en {producto}. Pida que lo inscriban en la caleta."
 
 # ------------------------------------------------------------------ idempotencia y borradores
@@ -212,8 +214,9 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
     # Solo ubicación (sin texto): check-in con posición
     if not texto and lat is not None and lon is not None:
         if activo_id:
-            viajes.registrar_checkin(activo_id, lat=lat, lon=lon, texto="(ubicación)")
-            _enviar(tel, TXT_ANOTADO, viaje_id=activo_id)
+            r = viajes.mensaje_del_pescador(activo_id, "(ubicación)", lat, lon, confirma=True)
+            if r != "resuelta":  # resuelta: resolver_alerta ya le avisó "Recibido, quedamos tranquilos"
+                _enviar(tel, TXT_ANOTADO, viaje_id=activo_id)
         else:
             _enviar(tel, TXT_AYUDA)
         return
@@ -242,10 +245,15 @@ def _procesar(tel, body, num_media, media_url, content_type, lat, lon) -> None:
             _enviar(tel, TXT_SIN_VIAJE_REGRESO)
         return
 
-    # 3) Viaje abierto: cualquier otro mensaje es check-in
+    # 3) Viaje abierto: cualquier otro mensaje es check-in. Con alerta, una confirmación ("ok", "todo bien",
+    #    intención checkin o ubicación) la resuelve; si no confirma, se le pide que confirme.
     if activo_id:
-        viajes.registrar_checkin(activo_id, lat=lat, lon=lon, texto=texto)
-        _enviar(tel, TXT_YA_EN_MAR if intencion == "zarpe" else TXT_ANOTADO, viaje_id=activo_id)
+        confirma = intencion == "checkin" or parser_llm.es_confirmacion(texto) or (lat is not None and lon is not None)
+        r = viajes.mensaje_del_pescador(activo_id, texto, lat, lon, confirma=confirma)
+        if r == "pide_confirmacion":
+            _enviar(tel, TXT_CONFIRMAR, viaje_id=activo_id)
+        elif r == "anotado":
+            _enviar(tel, TXT_YA_EN_MAR if intencion == "zarpe" else TXT_ANOTADO, viaje_id=activo_id)
         return
 
     # 4) Zarpe (o respuesta a un dato faltante de un borrador)

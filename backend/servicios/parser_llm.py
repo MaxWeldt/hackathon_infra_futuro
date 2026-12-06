@@ -196,6 +196,9 @@ ZARPE = [
     r"\bvuelvo\b", r"\bvolvemos\b", r"\bregreso a las\b", r"\bmillas?\b", r"a la (jibia|merluza|reineta|congrio|sierra|pesca)",
     r"calar", r"\bmn\b",
 ]
+# Negaciones/problemas: "no estamos bien", "todo mal" NUNCA cuentan como confirmación de que están bien
+NEGATIVO = [r"\bno\b[^.?!]{0,15}\b(bien|ok|okay|tranquil\w*)\b", r"\bmal\b", r"\bproblema", r"\bnada bien\b"]
+
 CHECKIN = [
     r"\bok\b", r"\boka?y?\b", r"todo bien", r"\bbien\b", r"sin novedad", r"tranquilo", r"aca estamos",
     r"aqui estamos", r"todo ok", r"de pana", r"\bfirme\b", r"\bvivos\b", r"\bjoya\b",
@@ -333,6 +336,16 @@ def parsear_regex(texto: str) -> dict:
         "eta_local": extraer_hora(t),
         "es_emergencia": es_emergencia,
     }
+
+
+def es_confirmacion(texto: str) -> bool:
+    """"ok", "todo bien", "sin novedad"... y SIN negación ni señal de emergencia."""
+    t = _norm(texto or "")
+    return _algun(CHECKIN, t) and not _algun(NEGATIVO, t) and not _algun(EMERGENCIA, t)
+
+
+def es_negativo(texto: str) -> bool:
+    return _algun(NEGATIVO, _norm(texto or ""))
 
 
 # ============================================================ LLM (Velum)
