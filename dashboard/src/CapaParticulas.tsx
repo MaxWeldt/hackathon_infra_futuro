@@ -13,7 +13,7 @@ const ARCHIVOS: Record<TipoCapa, string[]> = {
 }
 /** Límites del mapa = área de la región: no se puede alejar ni arrastrar más allá de donde hay datos */
 export const LIMITES: [[number, number], [number, number]] = [[-33.5, -74.5], [-27, -70.5]]
-export const ZOOM_MIN = 8
+export const ZOOM_MIN = 9 // a zoom 8 la pantalla ya es más ancha que la región y se ven bordes sin datos
 // La corriente es ~20 veces más lenta que el viento: se exagera su velocidad visual y se ajustan los cortes de color
 const AJUSTE: Record<TipoCapa, { escala: number; cortes: [number, number, number]; n: number }> = {
   viento: { escala: 1, cortes: [3, 7, 12], n: 1800 },

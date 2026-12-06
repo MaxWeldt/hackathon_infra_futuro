@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { CircleMarker, MapContainer, TileLayer, Tooltip, useMap } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import * as api from './api'
-import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
+import type { Deriva, Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 import Logo from './components/Logo'
 import { CALETA } from './geo'
@@ -28,6 +28,12 @@ const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALE
 // estados en que el viaje está "en problemas": muestran "Marcar a salvo"
 const PENDIENTE: Estado[] = ['ATRASADO', 'LLAMANDO', 'ALERTA_CALETA', 'ALERTA_SAR']
 
+/** Más nuevos primero; con una alerta recién resuelta, ese evento va arriba de todo */
+function eventosOrden(v: ViajeDetalle, fijarResuelta: boolean) {
+  const evs = [...v.eventos].reverse()
+  const i = fijarResuelta ? evs.findIndex((e) => e.tipo === 'alerta_resuelta') : -1
+  return i > 0 ? [evs[i], ...evs.slice(0, i), ...evs.slice(i + 1)] : evs
+}
 const RECIENTE_MS = 30 * 60_000 // aviso verde: resoluciones de los últimos 30 min (hora simulada)
 const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 
@@ -51,6 +57,17 @@ function Vuelo({ activo }: { activo: boolean }) {
   return null
 }
 
+// El mapa cambia de alto cuando aparece o se va la franja de alertas: Leaflet solo escucha la ventana
+function Redimensionar() {
+  const map = useMap()
+  useEffect(() => {
+    const o = new ResizeObserver(() => map.invalidateSize())
+    o.observe(map.getContainer())
+    return () => o.disconnect()
+  }, [map])
+  return null
+}
+
 type Inicio = { centro: [number, number]; zoom: number }
 // Bahía de Tongoy y ~15 mn mar adentro hacia el oeste/noroeste
 const VISTA: Inicio = { centro: [-30.2, -71.66], zoom: 11 }
@@ -64,6 +81,8 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [offline, setOffline] = useState(false)
   const [demo, setDemo] = useState(false)
   const [pilotoPre, setPilotoPre] = useState(false)
+  const [cerradas, setCerradas] = useState<string[]>([]) // franjas verdes cerradas con ✕ ("id|ts")
+  const [derivas, setDerivas] = useState<Record<number, Deriva>>({}) // última zona vista en alerta (para desvanecerla al resolver)
   const [msg, setMsg] = useState('')
   const [todosEventos, setTodosEventos] = useState(false)
   const [capa, setCapa] = useState<TipoCapa>('viento')
@@ -79,6 +98,8 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
       const [v, r] = await Promise.all([api.getViajes(), api.getReloj()])
       setViajes(v)
       setReloj(r)
+      const vistas = v.filter((x) => enAlerta(x) && x.deriva?.resultados.length)
+      if (vistas.length) setDerivas((d) => ({ ...d, ...Object.fromEntries(vistas.map((x) => [x.id, x.deriva!])) }))
       setOffline(false)
     } catch {
       setOffline(true) // se mantienen los últimos datos
@@ -147,8 +168,10 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const lado = new Map([...viajes].sort((a, b) => (a.ultima_lon ?? a.zona_lon) - (b.ultima_lon ?? b.zona_lon)).map((v, i) => [v.id, i % 2 === 0]))
   const resueltas = viajes.filter((v) => {
     const r = v.alerta_resuelta
-    return reloj && r?.ts && !PENDIENTE.includes(v.estado) && api.parseTs(reloj.ahora).getTime() - api.parseTs(r.ts).getTime() < RECIENTE_MS
+    return reloj && r?.ts && !PENDIENTE.includes(v.estado) && !cerradas.includes(`${v.id}|${r.ts}`)
+      && api.parseTs(reloj.ahora).getTime() - api.parseTs(r.ts).getTime() < RECIENTE_MS
   })
+  const esResuelta = new Set(resueltas.map((v) => v.id))
   const derivaLeyenda = alertas.find((v) => v.deriva?.resultados.length)?.deriva
 
   return (
@@ -170,8 +193,30 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
 
       <main>
         <div className="mapa-wrap">
+          {/* Franja de alertas a todo el ancho: rojas arriba (prioridad), verdes de resolución debajo */}
+          {(alertas.length > 0 || resueltas.length > 0) && (
+            <div className="franjas">
+              {alertas.map((v) => (
+                <button key={v.id} className={`franja franja-roja ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
+                  <b>⚠ {ESTILO[v.estado].label}: {nombre(v)}</b>
+                  <span>sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                </button>
+              ))}
+              {resueltas.map((v) => (
+                <div key={`r${v.id}`} className="franja franja-verde" role="status">
+                  <button className="franja-texto" onClick={() => setSelId(v.id)}>
+                    <b>✅ Alerta resuelta: {nombre(v)} a salvo</b>
+                    <span>{v.alerta_resuelta!.motivo}</span>
+                  </button>
+                  <button className="franja-cerrar" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}>✕</button>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="mapa-area">
           <MapContainer center={inicio.centro} zoom={inicio.zoom} minZoom={ZOOM_MIN} maxBounds={LIMITES} maxBoundsViscosity={1} className="mapa">
             <Vuelo activo={volar} />
+            <Redimensionar />
             <CapaParticulas tipo={capa} />
             {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
             <TileLayer
@@ -180,6 +225,8 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
               className="tiles-oscuras"
             />
             {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
+            {/* alerta recién resuelta: la zona se desvanece (1,5 s) */}
+            {resueltas.map((v) => derivas[v.id] && <ZonaBusqueda key={`zs${v.id}`} deriva_json={derivas[v.id]} tick={0} saliendo />)}
             {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
             {alertas.map((v) => (
               <CircleMarker
@@ -202,7 +249,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                   key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
                   center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
                   radius={v.id === selId ? 16 : 12}
-                  pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
+                  pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: esResuelta.has(v.id) ? 'pulso-ok' : e.clase }}
                   eventHandlers={{ click: () => setSelId(v.id) }}
                 >
                   <Tooltip direction={lado.get(v.id) ? 'top' : 'bottom'} offset={[0, lado.get(v.id) ? -12 : 12]} permanent className="etiqueta">
@@ -221,24 +268,6 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
           ))}
         </div>
 
-        {(alertas.length > 0 || resueltas.length > 0) && (
-            <div className="alertas">
-              {resueltas.map((v) => (
-                <button key={`r${v.id}`} className="tarjeta-resuelta" role="status" onClick={() => setSelId(v.id)}>
-                  <b>✅ Alerta resuelta: {v.alerta_resuelta!.motivo}</b>
-                  <span>{nombre(v)} · {ESTILO[v.estado].label}</span>
-                </button>
-              ))}
-              {alertas.map((v) => (
-                <button key={v.id} className={`tarjeta-alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
-                  <b>⚠ {nombre(v)}</b>
-                  <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
-                  <small>{ESTILO[v.estado].label}</small>
-                </button>
-              ))}
-            </div>
-          )}
-
           {derivaLeyenda && (
             <div className="leyenda">
               <b>Zona de búsqueda probable</b>
@@ -250,7 +279,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
               <div className="leyenda-prob"><i className="p50" /> 50 % <i className="p90" /> 90 %</div>
             </div>
           )}
-
+          </div>
         </div>
 
         {selId != null && (
@@ -285,7 +314,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                 </dl>
                 <h3>Eventos</h3>
                 <ol className="timeline">
-                  {[...sel.eventos].reverse().slice(0, todosEventos ? undefined : 5).map((e) => (
+                  {eventosOrden(sel, esResuelta.has(sel.id)).slice(0, todosEventos ? undefined : 5).map((e) => (
                     <li key={e.id} className={e.tipo === 'alerta_resuelta' ? 'resuelta' : undefined}>
                       <time>{api.hora(e.ts)}</time> <b>{e.tipo.replaceAll('_', ' ')}</b>
                       <div>{resumen(e)}</div>

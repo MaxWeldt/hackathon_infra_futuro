@@ -10,21 +10,23 @@ export const indicePaso = (t: number, n: number) => Math.min(t % (n + PAUSA_PASO
 
 const ROJO = getComputedStyle(document.documentElement).getPropertyValue('--rojo').trim()
 
-export default function ZonaBusqueda({ deriva_json, tick, etiqueta = false }: { deriva_json: Deriva | string | null; tick: number; etiqueta?: boolean }) {
+/** saliendo: muestra el último paso y se desvanece (alerta recién resuelta) */
+export default function ZonaBusqueda({ deriva_json, tick, etiqueta = false, saliendo = false }: { deriva_json: Deriva | string | null; tick: number; etiqueta?: boolean; saliendo?: boolean }) {
   const d: Deriva | null = typeof deriva_json === 'string' ? JSON.parse(deriva_json) : deriva_json
   const n = d?.resultados.length ?? 0
   if (!d || n === 0) return null
-  const i = indicePaso(tick, n)
+  const i = saliendo ? n - 1 : indicePaso(tick, n)
+  const className = saliendo ? 'zona-saliendo' : undefined
   const r = d.resultados[i]
 
   return (
     <>
       {/* pasos anteriores: solo el contorno, para que se vea cómo crece */}
       {d.resultados.slice(0, i).map((p) => (
-        <Polygon key={`prev-${p.horas}`} positions={p.poligono_90} pathOptions={{ color: ROJO, weight: 1, dashArray: '4 6', fillOpacity: 0 }} />
+        <Polygon key={`prev-${p.horas}`} positions={p.poligono_90} pathOptions={{ color: ROJO, weight: 1, dashArray: '4 6', fillOpacity: 0, className }} />
       ))}
-      <Polygon key={`90-${r.horas}`} positions={r.poligono_90} pathOptions={{ color: ROJO, weight: 1, fillOpacity: 0.15 }} />
-      <Polygon key={`50-${r.horas}`} positions={r.poligono_50} pathOptions={{ color: ROJO, weight: 2, fillOpacity: 0.4 }}>
+      <Polygon key={`90-${r.horas}`} positions={r.poligono_90} pathOptions={{ color: ROJO, weight: 1, fillOpacity: 0.15, className }} />
+      <Polygon key={`50-${r.horas}`} positions={r.poligono_50} pathOptions={{ color: ROJO, weight: 2, fillOpacity: 0.4, className }}>
         {etiqueta && <Tooltip permanent direction="center" className="etiqueta">+{r.horas} h</Tooltip>}
       </Polygon>
     </>
