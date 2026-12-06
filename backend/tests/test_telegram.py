@@ -167,7 +167,7 @@ def test_checkin_y_recordatorio_salen_por_telegram(tg, monkeypatch):
     scheduler.tick()
     assert _viaje_jose().estado == Estado.ATRASADO
     textos = _textos(tg)
-    assert any("Todo bien" in x for x in textos) and any("No hemos sabido" in x for x in textos)
+    assert any("Todo bien" in x for x in textos) and any("no hemos sabido de la Doña Rosa" in x for x in textos)
     assert tg["wa"] == []
 
 

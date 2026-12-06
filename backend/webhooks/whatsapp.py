@@ -332,7 +332,8 @@ def _zarpe(tel: str, pescador_id: int, caleta: dict, parseo: dict) -> None:
     v = _crear_viaje(tel, pescador_id, caleta, parseo, semaforo=r)
     if error_riesgo:
         externos.registrar(error_riesgo, v.id)
-    texto = mensajes.zarpe_confirmado(v, r)
+    with Session(db.engine) as s:
+        texto = mensajes.zarpe_confirmado(v, r, *viajes.nombres_de(s, v))  # semáforo + datos reales del viaje
     audio_url = None
     if config.NOTA_DE_VOZ:  # mientras no esté integrada: solo texto (1 mensaje en vez de 2)
         try:

@@ -58,7 +58,7 @@ def _tick_en_mar(s: Session, v: Viaje, ahora: datetime) -> None:
         if ahora - base >= _min(v.intervalo_checkin_min or config.INTERVALO_CHECKIN_MIN_DEFAULT):
             v.checkin_pedido_ts = ahora  # se marca ANTES de enviar: no se repite el pedido
             s.add(v)
-            texto = mensajes.pedir_checkin(v)
+            texto = mensajes.pedir_checkin(v, *viajes.nombres_de(s, v))
             s.add(Evento(viaje_id=v.id, ts=ahora, tipo="checkin_pedido", detalle_json={"texto": texto}))
             s.commit()
             pescador = s.get(Pescador, v.pescador_id)

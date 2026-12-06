@@ -126,7 +126,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
     tel = pescador.telefono_e164 if pescador else None
 
     if estado == Estado.ATRASADO and tel:
-        texto = mensajes.recordatorio(v)
+        texto = mensajes.recordatorio(v, *nombres_de(s, v))
         _mensaje(s, v, tel, texto, "recordatorio")
         _evento(s, v.id, "recordatorio", texto=texto)
 
@@ -365,6 +365,13 @@ def _llamado_por_emergencia(s: Session, v: Viaje) -> bool:
         if (e.detalle_json or {}).get("motivo") == "emergencia":
             return True
     return False
+
+
+def nombres_de(s: Session, v: Viaje) -> tuple[str, str]:
+    """(nombre del pescador, nombre de la embarcación) para los textos del bot."""
+    p = s.get(Pescador, v.pescador_id)
+    e = s.get(Embarcacion, v.embarcacion_id)
+    return (p.nombre if p else ""), (e.nombre if e else "")
 
 
 def _primer_nombre(s: Session, v: Viaje) -> str:
