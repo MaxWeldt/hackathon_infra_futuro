@@ -19,7 +19,7 @@ from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import ESTADOS_ACTIVOS, Caleta, Pescador, Viaje
-from backend.servicios import cuota, externos, parser_llm, scheduler, telegram, transcripcion
+from backend.servicios import agentes, cuota, externos, parser_llm, scheduler, telegram, transcripcion
 
 OK, FALLA, AVISO = "✅", "❌", "⚠️"
 TIMEOUT_RED_S = 5
@@ -268,6 +268,18 @@ def _validar_elevenlabs() -> tuple[list[str], str]:
     return problemas, info
 
 
+def check_variables_agentes() -> dict:
+    """Lee de ElevenLabs las variables que exige HOY cada agente (incluida la tool compartida) y verifica que
+    todas estén en el superconjunto que enviamos. Una que falte = la llamada se corta al contestar."""
+    nombre = "Variables de los agentes"
+    r = agentes.revisar()
+    if r["ok"] is None:
+        return _check(nombre, AVISO, agentes.resumen(r), bloqueante=False)
+    if r["ok"] is False:
+        return _check(nombre, FALLA, agentes.resumen(r) + ": agregarla a envios.SUPERCONJUNTO")
+    return _check(nombre, OK, agentes.resumen(r))
+
+
 def check_velum() -> dict:
     if parser_llm.llm_configurado():
         return _check("LLM (Velum)", OK, f"Configurado: modelo {config.LLM_MODEL}", bloqueante=False)
@@ -353,13 +365,14 @@ def check_errores_externos() -> dict:
 
 # ------------------------------------------------------------------ resultado
 def preflight() -> dict:
-    with ThreadPoolExecutor(max_workers=5) as pool:  # los checks de red en paralelo
+    with ThreadPoolExecutor(max_workers=6) as pool:  # los checks de red en paralelo
         red = {"open_meteo": pool.submit(check_open_meteo), "public_url": pool.submit(check_public_url),
                "elevenlabs": pool.submit(check_elevenlabs), "canal": pool.submit(check_canal),
-               "transcripcion": pool.submit(check_transcripcion)}
+               "transcripcion": pool.submit(check_transcripcion), "variables": pool.submit(check_variables_agentes)}
         checks = [
             check_modo(), check_db(), check_scheduler(), check_reloj(), red["canal"].result(),
             check_piloto_contactos(), check_llamadas(), check_twilio(), red["elevenlabs"].result(),
+            red["variables"].result(),
             red["transcripcion"].result(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
             check_cuota(), check_sindicato(), check_dashboard(), check_errores_externos(),

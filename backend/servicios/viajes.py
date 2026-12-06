@@ -254,7 +254,15 @@ def _variables_llamada(s: Session, v: Viaje) -> dict:
         "caleta": caleta.nombre if caleta else "",
         "hora": _hhmm(v.ultimo_contacto_ts) if v.ultimo_contacto_ts else "hace un rato",
         "sar_url": sar_url_de(v.id),
+        "motivo": "emergencia" if _emergencia_en_curso(s, v) else "silencio",
     }
+
+
+def _emergencia_en_curso(s: Session, v: Viaje) -> bool:
+    """¿Hubo un mensaje de emergencia en este episodio (desde la última resolución)?"""
+    ultima = s.exec(select(func.max(Evento.id)).where(Evento.viaje_id == v.id, Evento.tipo == "alerta_resuelta")).one()
+    q = select(Evento.id).where(Evento.viaje_id == v.id, Evento.tipo == "emergencia", Evento.id > (ultima or 0))
+    return s.exec(q).first() is not None
 
 
 # ---------------------------------------------------------------- API pública

@@ -74,8 +74,8 @@ def _correr_programados(reg):
 @pytest.mark.parametrize("modo", ["pescador", "familia"])
 def test_completar_variables_trae_todo_lo_que_exige_el_agente(modo):
     v = envios.completar_variables(modo, {"viaje_id": 7, "nombre": "", "hora": None})
-    assert set(envios.VARIABLES_AGENTE[modo]) <= set(v) and v["modo"] == modo
-    assert all(str(v[k]).strip() for k in envios.VARIABLES_AGENTE[modo])
+    assert set(envios.SUPERCONJUNTO) <= set(v) and v["modo"] == modo  # superconjunto para TODOS los agentes
+    assert all(str(v[k]).strip() for k in envios.SUPERCONJUNTO)
     if modo == "familia":
         assert v["hora"] == "hace un rato" and v["sar_url"].endswith("/sar/7") and v["nombre"] == "el pescador"
 
@@ -86,7 +86,7 @@ def test_cada_llamada_del_flujo_lleva_todas_sus_variables(ll):
     modos = {(to, modo) for to, modo, _ in ll["llamar"]}
     assert {(JOSE, "pescador"), (ROSA, "familia"), (SINDICATO, "familia")} <= modos
     for to, modo, v in ll["llamar"]:
-        faltan = set(envios.VARIABLES_AGENTE[modo]) - {k for k, x in v.items() if str(x).strip()}
+        faltan = set(envios.SUPERCONJUNTO) - {k for k, x in v.items() if str(x).strip()}
         assert not faltan, (to, modo, faltan)
         assert v["modo"] == modo and v["viaje_id"] == vid  # viaje_id real (sin offset)
     sindicato = next(v for to, _, v in ll["llamar"] if to == SINDICATO and "sar_url" in v)
@@ -220,7 +220,8 @@ def test_caleta_va_sin_la_palabra_caleta(entrada, esperada):
 def test_motivo_del_pescador_siempre_presente():
     assert envios.completar_variables("pescador", {})["motivo"] == "silencio"
     assert envios.completar_variables("pescador", {"motivo": "emergencia"})["motivo"] == "emergencia"
-    assert "motivo" in envios.VARIABLES_AGENTE["pescador"] and envios.MOTIVOS_PESCADOR == ("silencio", "emergencia")
+    assert envios.completar_variables("familia", {})["motivo"] == "silencio"  # también a la familia (tool compartida)
+    assert envios.MOTIVOS == ("silencio", "emergencia")
 
 
 def _llamadas_pescador(ll):
@@ -260,3 +261,48 @@ def test_emergencia_llama_con_motivo_emergencia_y_caleta_corta(ll):
     whatsapp.procesar_mensaje(JOSE, "nos volcamos")
     (p,) = _llamadas_pescador(ll)
     assert p["motivo"] == "emergencia" and p["caleta"] == "Tongoy"
+
+
+# ------------------------------------------------------------------ superconjunto, motivo de la familia, configuración
+def test_el_superconjunto_es_el_pedido():
+    assert set(envios.SUPERCONJUNTO) == {"producto", "caleta", "nombre", "embarcacion", "viaje_id", "modo", "motivo",
+                                         "hora", "contacto", "relacion", "sar_url"}
+
+
+def test_familia_y_sindicato_llevan_motivo_emergencia_en_una_emergencia(ll):
+    _zarpe()
+    whatsapp.procesar_mensaje(JOSE, "nos volcamos")
+    familia = [v for to, modo, v in ll["llamar"] if modo == "familia"]
+    assert familia and all(v["motivo"] == "emergencia" for v in familia)
+
+
+def test_familia_lleva_motivo_silencio_por_checkin_perdido(ll):
+    vid = _zarpe()
+    _a(vid, Estado.ATRASADO, Estado.LLAMANDO, Estado.ALERTA_CALETA)
+    assert all(v["motivo"] == "silencio" for _, _, v in ll["llamar"])
+
+
+def test_error_de_configuracion_no_se_reintenta(ll):
+    vid = _zarpe()
+    ll["conv"]["conv_1"] = {"estado": "failed", "duracion_s": 1, "call_result": "answered",
+                            "motivo": "Missing required dynamic variables in tools: {'motivo'}",
+                            "error": {"code": 1008, "error_type": "agent_configuration_error"}}
+    _a(vid, Estado.ATRASADO, Estado.LLAMANDO)
+    _correr_programados(ll)
+    (fin,) = _ev(vid, "llamada_terminada")
+    assert fin["error_de_configuracion"] is True and fin["reintento"] is False
+    assert _ev(vid, "llamada_reintento") == [] and len(ll["llamar"]) == 1
+    err = [e for e in _ev(vid, "error_externo") if e.get("llamada_id") == "conv_1"]
+    assert err and "Missing required dynamic variables" in err[0]["error"]
+
+
+def test_no_contestada_queda_en_initiated_y_se_reintenta(ll):
+    vid = _zarpe()
+    ll["conv"]["conv_1"] = {"estado": "initiated", "duracion_s": 0, "call_result": "no_answer", "motivo": "",
+                            "error": None}
+    _a(vid, Estado.ATRASADO, Estado.LLAMANDO)
+    _, fn = ll["programados"].pop(0)
+    fn()  # no se queda sondeando: no_answer = terminó
+    (fin,) = _ev(vid, "llamada_terminada")
+    assert fin["call_result"] == "no_answer" and fin["reintento"] is True
+    assert len(_ev(vid, "llamada_reintento")) == 1 and len(ll["llamar"]) == 2

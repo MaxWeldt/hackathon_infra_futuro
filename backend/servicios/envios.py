@@ -154,17 +154,13 @@ def permiso_piloto(to: str, modo: str) -> tuple[bool, str]:
 
 
 # ---- variables dinámicas de los agentes de ElevenLabs ----------------------------------------------------
-# Si falta UNA variable que el agente (prompt, primer mensaje o tool resultado_llamada) usa, ElevenLabs corta la
-# llamada apenas contestan (error 1008 "Missing required dynamic variables"). Por eso se envían SIEMPRE todas,
-# con un valor por defecto si falta el dato. Verificado con GET /v1/convai/agents/{id} (06-12-2026).
-VARIABLES_AGENTE = {
-    "pescador": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo", "motivo"),
-    "familia": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo", "hora", "contacto", "relacion",
-                "sar_url"),
-}
-
-
-MOTIVOS_PESCADOR = ("silencio", "emergencia")  # silencio = check-in perdido o ETA vencida
+# Si falta UNA variable que el agente usa (prompt, primer mensaje o la tool compartida resultado_llamada),
+# ElevenLabs corta la llamada apenas contestan (1008 "Missing required dynamic variables"). Las que sobran no
+# rompen nada. Por eso TODA llamada, a cualquier agente, lleva el SUPERCONJUNTO con valores por defecto.
+# servicios/agentes.py compara con lo que exige HOY cada agente (al iniciar y en el preflight).
+SUPERCONJUNTO = ("producto", "caleta", "nombre", "embarcacion", "viaje_id", "modo", "motivo", "hora", "contacto",
+                 "relacion", "sar_url")
+MOTIVOS = ("silencio", "emergencia")  # silencio = check-in perdido o ETA vencida
 _PREFIJO_CALETA = re.compile(r"^\s*caleta\s+", re.I)
 
 
@@ -174,8 +170,8 @@ def nombre_caleta(nombre: str) -> str:
 
 
 def completar_variables(modo: str, variables: dict | None) -> dict:
-    """Todas las variables que exige el agente `modo` (+ las extra que vengan). "modo" siempre = el agente;
-    "caleta" sin la palabra "Caleta"; al pescador siempre "motivo" (por defecto "silencio")."""
+    """El SUPERCONJUNTO completo para cualquier agente (+ las extra que vengan). "modo" siempre = el agente;
+    "caleta" sin la palabra "Caleta"; "motivo" por defecto "silencio"."""
     v = {k: x for k, x in (variables or {}).items() if x is not None and str(x).strip() != ""}
     viaje_id = v.get("viaje_id", 0)
     defectos = {
@@ -184,7 +180,7 @@ def completar_variables(modo: str, variables: dict | None) -> dict:
         "contacto": "familiar", "relacion": "contacto de emergencia",
         "sar_url": f"{config.PUBLIC_BASE_URL.rstrip('/')}/sar/{viaje_id}",
     }
-    for k in VARIABLES_AGENTE.get(modo, ()):
+    for k in SUPERCONJUNTO:
         if k != "modo":
             v.setdefault(k, defectos[k])
     v["modo"] = modo
@@ -281,6 +277,9 @@ DURACION_MINIMA_S = 10
 SONDEO_S = 15  # si a los 60 s la llamada sigue en curso, se vuelve a mirar cada 15 s
 MAX_SONDEOS = 40  # ~10 min
 EN_CURSO = ("initiated", "in-progress", "processing")
+# Una llamada no contestada / ocupada queda en "initiated" para siempre: el call_result dice que terminó.
+CALL_RESULT_FINAL = ("no_answer", "busy", "failed", "canceled", "cancelled", "voicemail")
+ERROR_CONFIGURACION = "agent_configuration_error"  # falta una variable, tool mal hecha...: reintentar no sirve
 CONVERSACION_URL = "https://api.elevenlabs.io/v1/convai/conversations/{}"
 
 
@@ -343,20 +342,27 @@ def _revisar(viaje_id, to, modo, variables, accion, llamada_id, desde, intento, 
     except Exception as e:  # noqa: BLE001
         externos.registrar(e, viaje_id, accion=f"{accion}_seguimiento", llamada_id=llamada_id)
         return
-    if info["estado"] in EN_CURSO and sondeos < MAX_SONDEOS:
+    terminada = info["estado"] not in EN_CURSO or info.get("call_result") in CALL_RESULT_FINAL
+    if not terminada and sondeos < MAX_SONDEOS:
         programar(SONDEO_S, lambda: _revisar(viaje_id, to, modo, variables, accion, llamada_id, desde, intento,
                                              sondeos + 1))
         return
     duracion = info.get("duracion_s") or 0
     corta = duracion < DURACION_MINIMA_S and not _hubo_resultado(viaje_id, modo, desde)
+    error = info.get("error") if isinstance(info.get("error"), dict) else {}
+    de_configuracion = error.get("error_type") == ERROR_CONFIGURACION
     with viajes.LOCK, viajes.sesion() as s:
         viajes._evento(s, viaje_id, "llamada_terminada", llamada_id=llamada_id, modo=modo, telefono=to,
-                       intento=intento, corta_sin_resultado=corta, **info)
+                       intento=intento, corta_sin_resultado=corta, error_de_configuracion=de_configuracion,
+                       reintento=bool(corta and intento == 1 and not de_configuracion), **info)
         if info["estado"] == "failed" or info.get("error"):
             externos.registrar({"servicio": externos.ELEVENLABS, "operacion": f"llamada_{modo}",
                                 "error": info.get("motivo") or info["estado"], "respuesta": info.get("error")},
                                viaje_id, s=s, accion=accion, llamada_id=llamada_id, telefono=to)
         s.commit()
+    if de_configuracion:  # el agente está mal configurado: otra llamada cortaría igual (y molestaría de nuevo)
+        print(f"[LLAMADA] {modo} -> {to}: error de configuración del agente, NO se reintenta ({info.get('motivo')})")
+        return
     if corta and intento == 1:
         _reintentar(viaje_id, to, modo, variables, accion,
                     f"terminó en {duracion} s sin resultado ({info.get('motivo') or info['estado']})")

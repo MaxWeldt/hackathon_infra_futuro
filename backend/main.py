@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from backend import config, db, reloj
 from backend.routers import api, audio, demo, deriva, piloto, riesgo
 from backend.seed import seed
-from backend.servicios import scheduler
+from backend.servicios import agentes, scheduler
 from backend.webhooks import llamadas, telegram, whatsapp
 
 
@@ -28,6 +28,8 @@ async def lifespan(app: FastAPI):
     if config.MODO_PILOTO:
         reloj.reset()  # reloj real: ahora mismo, DEMO_SPEED=1
     tarea = asyncio.create_task(scheduler.loop()) if config.SCHEDULER_ACTIVO else None
+    if config.ELEVENLABS_API_KEY:  # en segundo plano: no demora el arranque si ElevenLabs tarda
+        app.state.revision_agentes = asyncio.create_task(asyncio.to_thread(agentes.revisar_al_iniciar))
     if not (config.DASHBOARD_DIST / "index.html").is_file():
         print(f"[{config.NOMBRE_PRODUCTO}] dashboard sin compilar ({config.DASHBOARD_DIST} no existe): "
               f"solo API. Ver README → 'Dashboard compilado'")
