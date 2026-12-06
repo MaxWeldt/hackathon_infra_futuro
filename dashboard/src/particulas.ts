@@ -12,7 +12,7 @@ type Registro = { header: { nx: number; ny: number; lo1: number; la1: number; dx
 /** Carga un campo; si falla devuelve null (el mapa sigue funcionando sin partículas). */
 export async function cargarCampo(url: string): Promise<Campo | null> {
   try {
-    const r = await fetch(url)
+    const r = await fetch(url, { headers: { 'ngrok-skip-browser-warning': 'true' } }) // sin esto, ngrok responde su aviso HTML
     if (!r.ok) return null
     const [U, V] = (await r.json()) as Registro[]
     const h = U.header
