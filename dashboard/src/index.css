@@ -43,3 +43,35 @@ dd { margin: 0; }
 @keyframes pulso { 50% { stroke-width: 14px; stroke-opacity: .3; } }
 .parpadeo { animation: parpadeo .6s steps(1) infinite; }
 @keyframes parpadeo { 50% { fill-opacity: .15; stroke-opacity: .15; } }
+
+/* T-R5: emergencia */
+.banner { padding: 12px 20px; background: #b91c1c; color: #fff; font-size: 26px; font-weight: 800; cursor: pointer; animation: banner 1.2s ease-in-out infinite; }
+.banner span { font-size: 18px; font-weight: 500; opacity: .9; }
+@keyframes banner { 50% { background: #7f1d1d; } }
+.etiqueta-deriva { background: none; border: none; box-shadow: none; color: #fff; font-size: 20px; font-weight: 800; text-shadow: 0 0 6px #000; }
+.etiqueta-deriva::before { display: none; }
+.boton-sar { display: block; margin: 16px 0; padding: 12px; background: #b91c1c; color: #fff; text-align: center; font-weight: 700; border-radius: 8px; text-decoration: none; }
+
+/* Vista /sar/:id */
+.sar { max-width: 900px; margin: 0 auto; padding: 24px; }
+.sar-cab { display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #ff3b3b; padding-bottom: 12px; }
+.sar-titulo { font-size: 40px; font-weight: 800; color: #ff3b3b; }
+.sar-sub { color: #9ca3af; }
+.sar-grande { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 20px 0; }
+.sar-grande div, .sar-pos { background: #111827; border-radius: 10px; padding: 14px; font-size: 28px; font-weight: 700; }
+.sar-grande span, .sar-pos > span { display: block; font-size: 15px; font-weight: 500; color: #9ca3af; }
+.sar-coord { font-size: 40px; font-variant-numeric: tabular-nums; }
+.sar-pos small { color: #9ca3af; font-weight: 400; font-size: 16px; }
+.sar-deriva { margin-top: 10px; font-size: 18px; font-weight: 500; color: #fca5a5; }
+.sar-datos { font-size: 20px; }
+.sar-texto { margin-top: 20px; background: #111827; border-radius: 10px; padding: 14px; }
+.sar-acciones { display: flex; gap: 10px; align-items: center; }
+.sar-acciones b { flex: 1; }
+.sar-acciones button { padding: 8px 14px; background: #1f2937; color: #e8ecf2; border: 1px solid #4b5563; border-radius: 8px; cursor: pointer; }
+.sar-texto pre { white-space: pre-wrap; font: 20px/1.5 system-ui, sans-serif; }
+.sar-nota { color: #9ca3af; font-size: 15px; }
+@media print {
+  body { background: #fff; color: #000; }
+  .sar-grande div, .sar-pos, .sar-texto { background: #f3f4f6; }
+  .sar-acciones button { display: none; }
+}

@@ -15,6 +15,8 @@ const ESTILO: Record<Estado, { color: string; clase?: string }> = {
   REGRESADO: { color: '#8a8f98' },
 }
 const SEMAFORO = { verde: '#2ecc71', amarillo: '#f1c40f', rojo: '#ff3b3b' }
+const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALERTA_SAR'
+const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 
 function resumen(e: Evento) {
   const d = e.detalle_json as Record<string, string>
@@ -33,20 +35,36 @@ export default function App() {
 
   const refrescar = useCallback(async () => {
     try {
-      const [v, r, d] = await Promise.all([api.getViajes(), api.getReloj(), selId != null ? api.getViaje(selId) : null])
+      const [v, r] = await Promise.all([api.getViajes(), api.getReloj()])
       setViajes(v)
       setReloj(r)
-      setDetalle(d)
       setOffline(false)
     } catch {
       setOffline(true) // se mantienen los últimos datos
+      return
+    }
+    // El detalle va aparte: si falla, no congela el mapa
+    if (selId == null) return setDetalle(null)
+    try {
+      setDetalle(await api.getViaje(selId))
+    } catch (e) {
+      if (e instanceof Error && e.message.startsWith('404')) setSelId(null) // el viaje ya no existe (p. ej. tras Reset)
     }
   }, [selId])
 
+  // Polling cada 2 s sin encimar consultas: la siguiente parte cuando termina la anterior
   useEffect(() => {
-    refrescar()
-    const t = setInterval(refrescar, 2000)
-    return () => clearInterval(t)
+    let vivo = true
+    let t: ReturnType<typeof setTimeout>
+    const ciclo = async () => {
+      await refrescar()
+      if (vivo) t = setTimeout(ciclo, 2000)
+    }
+    ciclo()
+    return () => {
+      vivo = false
+      clearTimeout(t)
+    }
   }, [refrescar])
 
   useEffect(() => {
@@ -67,6 +85,7 @@ export default function App() {
 
   const conteo = api.ESTADOS.map((s) => [s, viajes.filter((v) => v.estado === s).length] as const).filter(([, n]) => n > 0)
   const sel = detalle?.id === selId ? detalle : null
+  const alertas = viajes.filter(enAlerta)
 
   return (
     <div className="app">
@@ -84,6 +103,13 @@ export default function App() {
         {offline && <span className="aviso">sin conexión</span>}
       </header>
 
+      {alertas.map((v) => (
+        <div key={v.id} className="banner" onClick={() => setSelId(v.id)}>
+          {v.estado === 'ALERTA_SAR' ? 'ALERTA SAR' : 'ALERTA'}: {nombre(v)} sin contacto desde las {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)}
+          <span> · {v.tripulantes} a bordo · ver zona de búsqueda</span>
+        </div>
+      ))}
+
       <main>
         <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
           {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
@@ -92,7 +118,20 @@ export default function App() {
             attribution="&copy; OpenStreetMap"
             className="tiles-oscuras"
           />
-          {viajes.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} />)}
+          {viajes.map((v) => v.deriva && enAlerta(v) && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} />)}
+          {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
+          {alertas.map((v) => (
+            <CircleMarker
+              key={`u${v.id}`}
+              center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
+              radius={4}
+              pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 1, weight: 1 }}
+            >
+              <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta">
+                {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
+              </Tooltip>
+            </CircleMarker>
+          ))}
           {viajes.map((v) => {
             const e = ESTILO[v.estado]
             return (
@@ -104,7 +143,7 @@ export default function App() {
                 eventHandlers={{ click: () => setSelId(v.id) }}
               >
                 <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
-                  {v.embarcacion?.nombre ?? `Viaje ${v.id}`}
+                  {nombre(v)}
                 </Tooltip>
               </CircleMarker>
             )
@@ -133,6 +172,9 @@ export default function App() {
                     <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
                     {sel.semaforo_razon}
                   </div>
+                )}
+                {enAlerta(sel) && (
+                  <a className="boton-sar" href={`/sar/${sel.id}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
                 )}
                 <h3>Eventos</h3>
                 <ol className="timeline">

@@ -47,17 +47,44 @@ export interface ViajeDetalle extends Viaje {
 }
 export interface Reloj { ahora: string; demo_speed: number }
 
-const BASE = import.meta.env.VITE_API_URL ?? 'http://localhost:8000'
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true'
+// GET /api/viajes/{id}/sar (backend/servicios/sar.py). Horas en ISO con zona de Chile.
+export interface Sar {
+  producto: string
+  viaje_id: number
+  estado: Estado
+  generado: string
+  embarcacion: { nombre: string | null; matricula: string | null; eslora_m: number | null; color: string | null }
+  tripulantes: number
+  patron: { nombre: string; telefono: string } | null
+  caleta: { nombre: string; capitania: string; lat: number; lon: number } | null
+  zarpe: string
+  eta: string
+  zona_declarada: { descripcion: string; lat: number; lon: number }
+  ultima_posicion: { lat: number; lon: number; ts: string | null; fuente: string }
+  ultimo_contacto: string | null
+  checkins: { ts: string; lat: number | null; lon: number | null; texto: string }[]
+  riesgo: { semaforo: string | null; razon: string | null }
+  deriva: Deriva | null
+  contactos: { nombre: string; telefono: string; relacion: string }[]
+  texto: string
+}
+
+// VITE_API_BASE (nombre que usa Lucas) o VITE_API_URL; sin '/' final
+const BASE = (import.meta.env.VITE_API_BASE ?? import.meta.env.VITE_API_URL ?? 'http://localhost:8000').replace(/\/$/, '')
+// Plan B en vivo: abrir /?mock=1 pasa al mock sin reiniciar nada
+export const USE_MOCK = import.meta.env.VITE_USE_MOCK === 'true' || new URLSearchParams(location.search).has('mock')
 
 async function req<T>(method: 'GET' | 'POST', path: string): Promise<T> {
-  const r = await fetch(BASE + path, { method })
+  // Sin este header, ngrok gratis responde una página HTML de advertencia en vez del JSON
+  // timeout: si ngrok se cuelga, la consulta falla y aparece 'sin conexión' en vez de esperar para siempre
+  const r = await fetch(BASE + path, { method, headers: { 'ngrok-skip-browser-warning': 'true' }, signal: AbortSignal.timeout(4000) })
   if (!r.ok) throw new Error(`${r.status} ${await r.text()}`)
   return r.json()
 }
 
 export const getViajes = () => (USE_MOCK ? mock.getViajes() : req<Viaje[]>('GET', '/api/viajes'))
 export const getViaje = (id: number) => (USE_MOCK ? mock.getViaje(id) : req<ViajeDetalle>('GET', `/api/viajes/${id}`))
+export const getSar = (id: number) => (USE_MOCK ? mock.getSar(id) : req<Sar>('GET', `/api/viajes/${id}/sar`))
 export const getReloj = () => (USE_MOCK ? mock.getReloj() : req<Reloj>('GET', '/api/reloj'))
 export const postReset = () => (USE_MOCK ? mock.reset() : req('POST', '/api/demo/reset'))
 export const postSimularSilencio = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ATRASADO') : req('POST', `/api/demo/simular_silencio/${id}`))

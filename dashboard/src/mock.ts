@@ -1,5 +1,5 @@
 // Datos falsos con la misma forma que GET /api/viajes y /api/viajes/{id}. Se usa con VITE_USE_MOCK=true.
-import type { Deriva, Estado, Evento, LatLon, Reloj, Viaje, ViajeDetalle } from './api'
+import type { Deriva, Estado, Evento, LatLon, Reloj, Sar, Viaje, ViajeDetalle } from './api'
 
 // Igual que el backend: datetimes UTC sin zona.
 const ts = (minDesdeAhora: number) => new Date(Date.now() + minDesdeAhora * 60_000).toISOString().slice(0, 19)
@@ -98,4 +98,23 @@ export const setEstado = async (id: number, estado: Estado) => {
     v.estado = estado
   }
   return { ok: true }
+}
+
+export const getSar = async (id: number): Promise<Sar> => {
+  const v = await getViaje(id)
+  const e = v.embarcacion!
+  const u = { lat: v.ultima_lat ?? v.zona_lat, lon: v.ultima_lon ?? v.zona_lon, ts: v.ultima_pos_ts, fuente: v.ultima_lat != null ? 'informada' : 'zona declarada (sin posición informada)' }
+  return {
+    producto: 'Pirigüín', viaje_id: v.id, estado: v.estado, generado: ts(0),
+    embarcacion: { nombre: e.nombre, matricula: e.matricula, eslora_m: e.eslora_m, color: e.color },
+    tripulantes: v.tripulantes,
+    patron: v.pescador && { nombre: v.pescador.nombre, telefono: v.pescador.telefono_e164 },
+    caleta: { nombre: 'Caleta Tumbes', capitania: 'Talcahuano', lat: -36.63, lon: -73.09 },
+    zarpe: v.salida_ts, eta: v.eta_ts,
+    zona_declarada: { descripcion: v.zona_desc, lat: v.zona_lat, lon: v.zona_lon },
+    ultima_posicion: u, ultimo_contacto: v.ultimo_contacto_ts,
+    checkins: v.eventos.filter((x) => x.tipo === 'checkin').map((x) => ({ ts: x.ts, lat: null, lon: null, texto: String(x.detalle_json.texto ?? '') })),
+    riesgo: v.riesgo, deriva: v.deriva, contactos: v.pescador?.contactos_emergencia ?? [],
+    texto: `PAQUETE SAR — Pirigüín (MOCK). Viaje ${v.id}, estado ${v.estado}.\nEmbarcación «${e.nombre}», matrícula ${e.matricula}, color ${e.color}.\nA bordo: ${v.tripulantes} personas. Patrón: ${v.pescador?.nombre}.\nZona declarada: ${v.zona_desc}.`,
+  }
 }
