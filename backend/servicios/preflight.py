@@ -184,6 +184,23 @@ def check_llamadas() -> dict:
     return _check("Llamadas", OK, f"Reales, a {len(config.TELEFONOS_PERMITIDOS)} números permitidos")
 
 
+def check_aviso_botes() -> dict:
+    """Aviso a botes cercanos (ALERTA_SAR): solo mensaje, solo lista blanca, nunca en piloto. No bloquea."""
+    nombre = "Aviso a botes cercanos"
+    if config.MODO_PILOTO:
+        extra = " (el .env pide true: se ignora)" if config.AVISO_BOTES_CERCANOS_PEDIDO else ""
+        return _check(nombre, OK, f"DESACTIVADO siempre en MODO_PILOTO: nunca se alerta a pescadores reales{extra}",
+                      bloqueante=False)
+    if not config.AVISO_BOTES_CERCANOS:
+        return _check(nombre, OK, "Desactivado (AVISO_BOTES_CERCANOS=false)", bloqueante=False)
+    detalle = (f"ACTIVO · al pasar a ALERTA_SAR, mensaje por {config.CANAL} (sin llamadas) a viajes activos a "
+               f"≤ {config.RADIO_AVISO_BOTES_MN:g} mn de la última posición, solo TELEFONOS_PERMITIDOS "
+               f"({len(config.TELEFONOS_PERMITIDOS)}); los viajes fantasma nunca reciben mensajes")
+    if not config.TELEFONOS_PERMITIDOS:
+        return _check(nombre, AVISO, detalle + " · TELEFONOS_PERMITIDOS vacío: no se avisará a nadie", bloqueante=False)
+    return _check(nombre, OK, detalle, bloqueante=False)
+
+
 def check_twilio() -> dict:
     if config.CANAL != "whatsapp":
         return _check("Credenciales Twilio", OK, f"No se usan para mensajes (CANAL={config.CANAL})", bloqueante=False)
@@ -371,7 +388,7 @@ def preflight() -> dict:
                "transcripcion": pool.submit(check_transcripcion), "variables": pool.submit(check_variables_agentes)}
         checks = [
             check_modo(), check_db(), check_scheduler(), check_reloj(), red["canal"].result(),
-            check_piloto_contactos(), check_llamadas(), check_twilio(), red["elevenlabs"].result(),
+            check_piloto_contactos(), check_llamadas(), check_aviso_botes(), check_twilio(), red["elevenlabs"].result(),
             red["variables"].result(),
             red["transcripcion"].result(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
