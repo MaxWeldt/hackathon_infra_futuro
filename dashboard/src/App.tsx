@@ -3,7 +3,7 @@ import { CircleMarker, MapContainer, TileLayer, Tooltip } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
-import ZonaBusqueda from './ZonaBusqueda'
+import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 
 // Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
 const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
@@ -38,6 +38,12 @@ export default function App() {
   const [offline, setOffline] = useState(false)
   const [demo, setDemo] = useState(false)
   const [msg, setMsg] = useState('')
+  const [tick, setTick] = useState(0) // paso de la animación de deriva (compartido con la leyenda)
+
+  useEffect(() => {
+    const t = setInterval(() => setTick((x) => x + 1), PASO_MS)
+    return () => clearInterval(t)
+  }, [])
 
   const refrescar = useCallback(async () => {
     try {
@@ -92,6 +98,7 @@ export default function App() {
   const conteo = api.ESTADOS.map((s) => [s, viajes.filter((v) => v.estado === s).length] as const).filter(([, n]) => n > 0)
   const sel = detalle?.id === selId ? detalle : null
   const alertas = viajes.filter(enAlerta)
+  const derivaLeyenda = alertas.find((v) => v.deriva?.resultados.length)?.deriva
 
   return (
     <div className="app">
@@ -124,7 +131,7 @@ export default function App() {
             attribution="&copy; OpenStreetMap"
             className="tiles-oscuras"
           />
-          {viajes.map((v) => v.deriva && enAlerta(v) && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} />)}
+          {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
           {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
           {alertas.map((v) => (
             <CircleMarker
@@ -133,9 +140,11 @@ export default function App() {
               radius={4}
               pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 1, weight: 1 }}
             >
-              <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta">
-                {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
-              </Tooltip>
+              {v.id === selId && (
+                <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta etiqueta-chica">
+                  {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
+                </Tooltip>
+              )}
             </CircleMarker>
           ))}
           {viajes.map((v) => {
@@ -155,6 +164,18 @@ export default function App() {
             )
           })}
         </MapContainer>
+
+        {derivaLeyenda && (
+          <div className="leyenda">
+            <b>Zona de búsqueda probable</b>
+            <div className="leyenda-horas">
+              {derivaLeyenda.resultados.map((r, i) => (
+                <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
+              ))}
+            </div>
+            <div className="leyenda-prob"><i className="p50" /> 50 % <i className="p90" /> 90 %</div>
+          </div>
+        )}
 
         {selId != null && (
           <aside>
