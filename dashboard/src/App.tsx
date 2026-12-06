@@ -5,6 +5,7 @@ import * as api from './api'
 import type { Deriva, Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 import Logo from './components/Logo'
+import Icono from './components/Icono'
 import { CALETA } from './geo'
 import CapaParticulas, { LIMITES, ZOOM_MIN, type TipoCapa } from './CapaParticulas'
 
@@ -37,9 +38,18 @@ function eventosOrden(v: ViajeDetalle, fijarResuelta: boolean) {
 const RECIENTE_MS = 30 * 60_000 // aviso verde: resoluciones de los últimos 30 min (hora simulada)
 const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 
+// Nombre legible de cada tipo de evento del backend (si llega uno nuevo, se muestra con espacios)
+const TIPO_EVENTO: Record<string, string> = {
+  zarpe: 'Zarpe', checkin: 'Check-in', recordatorio: 'Recordatorio', llamada: 'Llamada',
+  resultado_llamada: 'Resultado de llamada', cambio_estado: 'Cambio de estado', alerta_contactos: 'Aviso a contactos',
+  emergencia: 'Emergencia', deriva: 'Zona de búsqueda calculada', alerta_resuelta: 'Alerta resuelta',
+}
+const tipoEvento = (t: string) => TIPO_EVENTO[t] ?? t.replaceAll('_', ' ')
+const etiquetaEstado = (s: string) => ESTILO[s as Estado]?.label ?? s
+
 function resumen(e: Evento) {
   const d = e.detalle_json as Record<string, string>
-  if (e.tipo === 'cambio_estado') return `${d.de} → ${d.a}${d.motivo ? ` (${d.motivo})` : ''}`
+  if (e.tipo === 'cambio_estado') return `${etiquetaEstado(d.de)} → ${etiquetaEstado(d.a)}${d.motivo ? ` · ${d.motivo}` : ''}`
   if (e.tipo === 'alerta_resuelta') return d.motivo ?? ''
   if (e.tipo === 'resultado_llamada') {
     const quien = d.modo === 'familia' ? 'Familia' : 'Pescador'
@@ -176,17 +186,23 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
     <div className="app">
       <header>
         <div className="marca"><Logo size={34} /><span>{SINDICATO}</span></div>
-        <div className="conteo">
+        <dl className="conteo" aria-label="Botes por estado">
           {conteo.map(([s, n]) => (
-            <span key={s} className="chip" style={{ color: ESTILO[s].color, background: `color-mix(in srgb, ${ESTILO[s].color} 16%, transparent)` }}>
-              <i style={{ background: ESTILO[s].color }} /> <b>{n}</b> {ESTILO[s].label}
-            </span>
+            <div key={s} className="conteo-item">
+              <dt><i style={{ background: ESTILO[s].color }} />{ESTILO[s].label}</dt>
+              <dd>{n}</dd>
+            </div>
           ))}
+        </dl>
+        <div className="etiquetas">
+          {piloto && <span className="tag tag-piloto"><Icono nombre="senal" size={16} />Piloto en vivo · {CALETA.nombre}</span>}
+          {api.USE_MOCK && <span className="tag">Datos de prueba</span>}
+          {offline && <span className="tag tag-error"><Icono nombre="sinConexion" size={16} />Sin conexión</span>}
         </div>
-        {piloto && <span className="piloto">● Piloto en vivo · {CALETA.nombre}</span>}
-        {api.USE_MOCK && <span className="aviso">MOCK</span>}
-        {offline && <span className="aviso">sin conexión</span>}
-        <div className="reloj">{reloj ? api.hora(reloj.ahora) : '--:--'}<small>{piloto || reloj?.demo_speed === 1 ? 'hora real' : 'hora simulada'}</small></div>
+        <div className="reloj">
+          <span className="reloj-hora">{reloj ? api.hora(reloj.ahora) : '--:--'}</span>
+          <span className="reloj-tipo">{piloto || reloj?.demo_speed === 1 ? 'Hora real' : 'Hora simulada'}</span>
+        </div>
       </header>
 
       <main>
@@ -196,17 +212,20 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
             <div className="franjas">
               {alertas.map((v) => (
                 <button key={v.id} className={`franja franja-roja ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
-                  <b>⚠ {ESTILO[v.estado].label}: {nombre(v)}</b>
-                  <span>sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                  <Icono nombre="alerta" size={22} className="franja-icono" />
+                  <b>{ESTILO[v.estado].label} · {nombre(v)}</b>
+                  <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                  <span className="franja-accion">Ver detalle</span>
                 </button>
               ))}
               {resueltas.map((v) => (
                 <div key={`r${v.id}`} className="franja franja-verde" role="status">
                   <button className="franja-texto" onClick={() => setSelId(v.id)}>
-                    <b>✅ Alerta resuelta: {nombre(v)} a salvo</b>
+                    <Icono nombre="ok" size={22} className="franja-icono" />
+                    <b>Alerta resuelta · {nombre(v)} a salvo</b>
                     <span>{v.alerta_resuelta!.motivo}</span>
                   </button>
-                  <button className="franja-cerrar" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}>✕</button>
+                  <button className="franja-cerrar" aria-label="Cerrar aviso" onClick={() => setCerradas((c) => [...c, `${v.id}|${v.alerta_resuelta!.ts}`])}><Icono nombre="cerrar" /></button>
                 </div>
               ))}
             </div>
@@ -261,7 +280,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
           <div className="selector-capa" role="group" aria-label="Partículas en el mapa">
           {(['viento', 'corriente'] as const).map((t) => (
             <button key={t} className={capa === t ? 'activo' : ''} aria-pressed={capa === t} onClick={() => setCapa(t)}>
-              {t === 'viento' ? 'Viento' : 'Corriente'}
+              <Icono nombre={t} size={16} />{t === 'viento' ? 'Viento' : 'Corriente'}
             </button>
           ))}
         </div>
@@ -269,12 +288,13 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
           {derivaLeyenda && (
             <div className="leyenda">
               <b>Zona de búsqueda probable</b>
+              <span className="leyenda-nota">Horas desde el último contacto</span>
               <div className="leyenda-horas">
                 {derivaLeyenda.resultados.map((r, i) => (
                   <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
                 ))}
               </div>
-              <div className="leyenda-prob"><i className="p50" /> 50 % <i className="p90" /> 90 %</div>
+              <div className="leyenda-prob"><span><i className="p50" />50 % de los escenarios</span><span><i className="p90" />90 %</span></div>
             </div>
           )}
           </div>
@@ -282,24 +302,32 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
 
         {selId != null && (
           <aside>
-            <button className="cerrar" onClick={() => setSelId(null)}>✕</button>
+            <button className="btn-icono cerrar" aria-label="Cerrar panel" onClick={() => setSelId(null)}><Icono nombre="cerrar" size={20} /></button>
             {!sel ? (
-              <p>Cargando…</p>
+              <p className="cargando">Cargando viaje…</p>
             ) : (
               <>
-                <h2>{nombre(sel)}</h2>
-                <div className="estado" style={{ background: ESTILO[sel.estado].color }}>{ESTILO[sel.estado].label}</div>
-                {enAlerta(sel) && (
-                  <a className="boton-sar" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
-                )}
-                {PENDIENTE.includes(sel.estado) && (
-                  <button className="boton-salvo" onClick={() => resolver(sel)}>Resolver alerta</button>
+                <div className="panel-cab">
+                  <h2>{nombre(sel)}</h2>
+                  <span className="estado" style={{ color: ESTILO[sel.estado].color }}><i style={{ background: ESTILO[sel.estado].color }} />{ESTILO[sel.estado].label}</span>
+                </div>
+                {(enAlerta(sel) || PENDIENTE.includes(sel.estado)) && (
+                  <div className="acciones">
+                    {enAlerta(sel) && (
+                      <a className="btn btn-alerta" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">
+                        <Icono nombre="documento" />Paquete SAR<Icono nombre="externo" size={14} className="btn-extra" />
+                      </a>
+                    )}
+                    {PENDIENTE.includes(sel.estado) && (
+                      <button className="btn btn-primario" onClick={() => resolver(sel)}><Icono nombre="escudo" />Resolver alerta</button>
+                    )}
+                  </div>
                 )}
                 {msg && !demo && <p className="error">{msg}</p>}
                 {sel.semaforo && (
                   <div className="semaforo">
                     <span className="luz" style={{ background: SEMAFORO[sel.semaforo] }} />
-                    <div><b>Riesgo al zarpar: {sel.semaforo}</b><div>{sel.semaforo_razon}</div></div>
+                    <div><span className="semaforo-titulo">Riesgo al zarpar · <b>{sel.semaforo}</b></span><p>{sel.semaforo_razon}</p></div>
                   </div>
                 )}
                 <dl>
@@ -310,12 +338,12 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                   <dt>Regreso</dt><dd>{api.hora(sel.eta_ts)}</dd>
                   <dt>Último contacto</dt><dd>{api.hora(sel.ultimo_contacto_ts)}</dd>
                 </dl>
-                <h3>Eventos</h3>
+                <h3>Línea de tiempo</h3>
                 <ol className="timeline">
                   {eventosOrden(sel, esResuelta.has(sel.id)).slice(0, todosEventos ? undefined : 5).map((e) => (
                     <li key={e.id} className={e.tipo === 'alerta_resuelta' ? 'resuelta' : undefined}>
-                      <time>{api.hora(e.ts)}</time> <b>{e.tipo.replaceAll('_', ' ')}</b>
-                      <div>{resumen(e)}</div>
+                      <time>{api.hora(e.ts)}</time>
+                      <div><b>{tipoEvento(e.tipo)}</b>{resumen(e) && <p>{resumen(e)}</p>}</div>
                     </li>
                   ))}
                 </ol>
@@ -331,10 +359,11 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
       </main>
 
       {demo && !piloto && (
-        <div className="demo">
-          <button onClick={() => accion(api.postReset)}>Reset</button>
-          <button disabled={selId == null} onClick={() => accion(() => api.postSimularSilencio(selId!))}>Simular silencio</button>
-          <button disabled={selId == null} onClick={() => accion(() => api.postEscalar(selId!))}>Escalar</button>
+        <div className="demo" role="toolbar" aria-label="Controles de demo">
+          <span className="demo-titulo">Demo <kbd>D</kbd></span>
+          <button className="btn btn-sec" onClick={() => accion(api.postReset)}><Icono nombre="reiniciar" />Reiniciar</button>
+          <button className="btn btn-sec" disabled={selId == null} title={selId == null ? 'Elige un bote en el mapa' : undefined} onClick={() => accion(() => api.postSimularSilencio(selId!))}><Icono nombre="silencio" />Simular silencio</button>
+          <button className="btn btn-sec" disabled={selId == null} title={selId == null ? 'Elige un bote en el mapa' : undefined} onClick={() => accion(() => api.postEscalar(selId!))}><Icono nombre="escalar" />Escalar</button>
           {msg && <span className="error">{msg}</span>}
         </div>
       )}
