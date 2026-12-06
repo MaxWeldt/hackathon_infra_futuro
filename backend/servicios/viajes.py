@@ -131,7 +131,8 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
         _evento(s, v.id, "recordatorio", texto=texto)
 
     elif estado == Estado.LLAMANDO and tel:
-        llamada_id = _accion(s, v, "llamar", envios.llamar_viaje, v.id, tel, "pescador", _variables_llamada(s, v), "llamar")
+        variables = {**_variables_llamada(s, v), "motivo": "silencio"}  # check-in perdido o ETA vencida
+        llamada_id = _accion(s, v, "llamar", envios.llamar_viaje, v.id, tel, "pescador", variables, "llamar")
         v.llamada_id = llamada_id
         s.add(v)
         _evento(s, v.id, "llamada", modo="pescador", llamada_id=llamada_id, estado=envios.estado_llamada(llamada_id))

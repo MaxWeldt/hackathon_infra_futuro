@@ -206,3 +206,57 @@ def test_simuladas_no_se_siguen(ll, monkeypatch):
     vid = _zarpe()
     _a(vid, Estado.ATRASADO, Estado.LLAMANDO)
     assert ll["programados"] == []
+
+
+# ------------------------------------------------------------------ caleta sin "Caleta" y motivo del pescador
+@pytest.mark.parametrize("entrada,esperada", [
+    ("Caleta Tongoy", "Tongoy"), ("caleta  Los Vilos", "Los Vilos"), ("Tongoy", "Tongoy"), (None, "Tongoy"), ("", "Tongoy"),
+])
+def test_caleta_va_sin_la_palabra_caleta(entrada, esperada):
+    for modo in ("pescador", "familia"):
+        assert envios.completar_variables(modo, {"caleta": entrada})["caleta"] == esperada
+
+
+def test_motivo_del_pescador_siempre_presente():
+    assert envios.completar_variables("pescador", {})["motivo"] == "silencio"
+    assert envios.completar_variables("pescador", {"motivo": "emergencia"})["motivo"] == "emergencia"
+    assert "motivo" in envios.VARIABLES_AGENTE["pescador"] and envios.MOTIVOS_PESCADOR == ("silencio", "emergencia")
+
+
+def _llamadas_pescador(ll):
+    return [v for to, modo, v in ll["llamar"] if modo == "pescador"]
+
+
+def test_checkin_perdido_llama_con_motivo_silencio(ll):
+    vid = _zarpe()
+    _a(vid, Estado.ATRASADO, Estado.LLAMANDO, Estado.ALERTA_CALETA, Estado.ALERTA_SAR)
+    (p,) = _llamadas_pescador(ll)
+    assert p["motivo"] == "silencio" and p["caleta"] == "Tongoy"
+    assert all(v["caleta"] == "Tongoy" for _, _, v in ll["llamar"])  # familia y sindicato también
+
+
+def test_eta_vencida_llama_con_motivo_silencio(ll, monkeypatch):
+    from datetime import timedelta
+
+    from backend import reloj
+    from backend.servicios import scheduler
+
+    vid = _zarpe()
+    with Session(db.engine) as s:
+        eta = s.get(Viaje, vid).eta_ts
+    t = {"v": reloj.aware(eta) + timedelta(minutes=config.GRACIA_ETA_MIN + 1)}
+    monkeypatch.setattr(reloj, "ahora", lambda: t["v"])
+    scheduler.tick()  # ETA vencida → ATRASADO
+    t["v"] += timedelta(minutes=config.ATRASADO_A_LLAMADA_MIN + 1)
+    scheduler.tick()  # → LLAMANDO: llamada al pescador
+    with Session(db.engine) as s:
+        assert s.get(Viaje, vid).estado == Estado.LLAMANDO
+    (p,) = _llamadas_pescador(ll)
+    assert p["motivo"] == "silencio"
+
+
+def test_emergencia_llama_con_motivo_emergencia_y_caleta_corta(ll):
+    _zarpe()
+    whatsapp.procesar_mensaje(JOSE, "nos volcamos")
+    (p,) = _llamadas_pescador(ll)
+    assert p["motivo"] == "emergencia" and p["caleta"] == "Tongoy"

@@ -19,6 +19,7 @@ instrucciones de emergencia) salen por `mensaje()`, que elige WhatsApp o Telegra
 """
 import contextvars
 import logging
+import re
 import threading
 import uuid
 from datetime import datetime
@@ -157,19 +158,29 @@ def permiso_piloto(to: str, modo: str) -> tuple[bool, str]:
 # llamada apenas contestan (error 1008 "Missing required dynamic variables"). Por eso se envían SIEMPRE todas,
 # con un valor por defecto si falta el dato. Verificado con GET /v1/convai/agents/{id} (06-12-2026).
 VARIABLES_AGENTE = {
-    "pescador": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo"),
+    "pescador": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo", "motivo"),
     "familia": ("producto", "viaje_id", "nombre", "embarcacion", "caleta", "modo", "hora", "contacto", "relacion",
                 "sar_url"),
 }
 
 
+MOTIVOS_PESCADOR = ("silencio", "emergencia")  # silencio = check-in perdido o ETA vencida
+_PREFIJO_CALETA = re.compile(r"^\s*caleta\s+", re.I)
+
+
+def nombre_caleta(nombre: str) -> str:
+    """'Caleta Tongoy' → 'Tongoy' (los agentes ya dicen "la caleta {{caleta}}")."""
+    return _PREFIJO_CALETA.sub("", nombre or "").strip()
+
+
 def completar_variables(modo: str, variables: dict | None) -> dict:
-    """Todas las variables que exige el agente `modo` (+ las extra que vengan). "modo" siempre = el agente."""
+    """Todas las variables que exige el agente `modo` (+ las extra que vengan). "modo" siempre = el agente;
+    "caleta" sin la palabra "Caleta"; al pescador siempre "motivo" (por defecto "silencio")."""
     v = {k: x for k, x in (variables or {}).items() if x is not None and str(x).strip() != ""}
     viaje_id = v.get("viaje_id", 0)
     defectos = {
         "producto": config.NOMBRE_PRODUCTO, "viaje_id": viaje_id, "nombre": "el pescador",
-        "embarcacion": "su embarcación", "caleta": config.CALETA_PRINCIPAL, "hora": "hace un rato",
+        "embarcacion": "su embarcación", "caleta": config.CALETA_PRINCIPAL, "hora": "hace un rato", "motivo": "silencio",
         "contacto": "familiar", "relacion": "contacto de emergencia",
         "sar_url": f"{config.PUBLIC_BASE_URL.rstrip('/')}/sar/{viaje_id}",
     }
@@ -177,6 +188,8 @@ def completar_variables(modo: str, variables: dict | None) -> dict:
         if k != "modo":
             v.setdefault(k, defectos[k])
     v["modo"] = modo
+    if "caleta" in v:
+        v["caleta"] = nombre_caleta(str(v["caleta"])) or nombre_caleta(config.CALETA_PRINCIPAL)
     return v
 
 
