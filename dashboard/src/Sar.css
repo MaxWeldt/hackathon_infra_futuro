@@ -45,7 +45,8 @@
 .ps-etiqueta.verde { background: #EAF8F5; color: var(--ps-seccion); border-color: #B5E6DC; }
 .ps-hace { text-align: right; }
 .ps-hace .ps-sec { font-size: 13px; }
-.ps-hace-valor { font: 700 34px/1 'Space Grotesk', sans-serif; }
+.ps-hace-valor { font: 700 34px/1 'Space Grotesk', sans-serif; color: #fff; }
+.ps-cab .ps-sec { color: #B9CAD6; } /* secundario sobre el encabezado oscuro (10,5:1) */
 
 /* Cuerpo en dos columnas (se apilan solas en pantallas chicas) */
 .ps-cuerpo, .ps-fila { display: flex; flex-wrap: wrap; }
