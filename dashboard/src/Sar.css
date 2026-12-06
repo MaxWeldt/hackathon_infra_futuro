@@ -34,9 +34,10 @@
 .ps-ficha { background: #fff; border-radius: 16px; overflow: hidden; }
 .ps h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ps-seccion); }
 
-.ps-cab { padding: 28px 32px; border-bottom: 1px solid var(--ps-linea); display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 20px; }
-.ps-sobre { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ps-sec); }
-.ps h1 { margin: 0; font: 700 40px/1.05 'Space Grotesk', sans-serif; letter-spacing: -.02em; }
+/* Encabezado oscuro (fijado aquí; antes lo heredaba de la regla `header` de index.css) */
+.ps-cab { background: #111827; padding: 28px 32px; border-bottom: 1px solid var(--ps-linea); display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.ps-sobre { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #fff; }
+.ps h1 { margin: 0; font: 700 40px/1.05 'Space Grotesk', sans-serif; letter-spacing: -.02em; color: var(--ps-verde); }
 .ps-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
 .ps-etiqueta { border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 700; letter-spacing: .04em; border: 1px solid; }
 .ps-etiqueta.rojo { background: #FDECEC; color: var(--ps-rojo); border-color: #F3B7B5; }
