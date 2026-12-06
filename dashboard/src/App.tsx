@@ -174,7 +174,7 @@ export default function App() {
                   </div>
                 )}
                 {enAlerta(sel) && (
-                  <a className="boton-sar" href={`/sar/${sel.id}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
+                  <a className="boton-sar" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">Ver paquete SAR</a>
                 )}
                 <h3>Eventos</h3>
                 <ol className="timeline">
