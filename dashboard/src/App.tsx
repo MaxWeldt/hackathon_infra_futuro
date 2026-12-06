@@ -277,10 +277,8 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                   eventHandlers={{ click: () => setSelId(v.id) }}
                 >
                   {/* nombres apagados: el seleccionado sigue rotulado y el resto aparece al pasar el mouse */}
-                  <Tooltip direction={lado.get(v.id) ? 'top' : 'bottom'} offset={[0, lado.get(v.id) ? -12 : 12]} permanent={verNombres || v.id === selId}
-                    className="nombre-bote" >
-                    <span className="nombre-bote-texto">{nombre(v)}</span>
-                    <i className="nombre-bote-linea" style={{ background: e.color }} />
+                  <Tooltip direction={lado.get(v.id) ? 'top' : 'bottom'} offset={[0, lado.get(v.id) ? -12 : 12]} permanent={verNombres || v.id === selId} className="etiqueta">
+                    {nombre(v)}
                   </Tooltip>
                 </CircleMarker>
               )

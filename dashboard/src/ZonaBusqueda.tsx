@@ -1,5 +1,5 @@
 // Zona de búsqueda por deriva (contrato 8.4), animada 1 h → 3 h → 6 h. El paso lo maneja App (leyenda compartida).
-import { Polygon, Tooltip } from 'react-leaflet'
+import { CircleMarker, Polygon, Tooltip } from 'react-leaflet'
 import type { Deriva, LatLon } from './api'
 
 /** Vértice del polígono más alejado del centro: ahí va la hora (el borde hacia donde deriva) */
@@ -36,9 +36,10 @@ export default function ZonaBusqueda({ deriva_json, tick, etiqueta = false, sali
         {etiqueta && !horas && <Tooltip permanent direction="center" className="etiqueta">+{r.horas} h</Tooltip>}
       </Polygon>
       {horas && d.resultados.slice(0, i + 1).map((p) => (
-        <Tooltip key={`h-${p.horas}`} position={bordeLejano(p.poligono_90, p.centro)} permanent direction="right" offset={[4, 0]} className="etiqueta-hora">
-          {p.horas} h
-        </Tooltip>
+        // react-leaflet 5 no dibuja un Tooltip suelto: va colgado de un punto invisible en el borde del contorno
+        <CircleMarker key={`h-${p.horas}`} center={bordeLejano(p.poligono_90, p.centro)} radius={0} interactive={false} pathOptions={{ opacity: 0, fillOpacity: 0 }}>
+          <Tooltip permanent direction="right" offset={[4, 0]} className="etiqueta-hora">{p.horas} h</Tooltip>
+        </CircleMarker>
       ))}
     </>
   )

@@ -91,15 +91,10 @@ main { flex: 1; display: flex; min-height: 0; }
 .mapa { flex: 1; background: var(--fondo); font: inherit; }
 .tiles-oscuras { filter: invert(1) hue-rotate(180deg) grayscale(.65) brightness(.75) contrast(.85); }
 .capa-particulas { opacity: .6; pointer-events: none; }
-/* Rótulos de mapa con caja (última posición, +h central) */
+/* Rótulos de mapa: nombres de botes, última posición y +h central (pastilla oscura, se lee bien proyectado) */
 .etiqueta { background: rgba(7, 13, 28, .85); color: var(--texto); border: none; border-radius: 6px; box-shadow: none;
   padding: 3px 8px; font-size: 15px; font-weight: 700; letter-spacing: .01em; }
 .etiqueta-chica { font-size: 14px; font-weight: 700; color: var(--texto-suave); }
-/* Nombres de los botes: sin caja; texto nítido con sombra corta (sin halo difuso) y una línea fina del color del estado */
-.nombre-bote { display: grid; justify-items: center; gap: 3px; padding: 0; background: none; border: none; box-shadow: none; }
-.nombre-bote::before { display: none; }
-.nombre-bote-texto { color: #fff; font: 700 15px/1 'Zilla Slab', Georgia, serif; letter-spacing: .02em; text-shadow: 0 1px 0 #000, 0 0 2px rgba(0, 0, 0, .85); }
-.nombre-bote-linea { width: 18px; height: 2px; border-radius: 1px; }
 /* Horas sobre la zona de búsqueda: rótulo limpio en el borde de cada contorno */
 .etiqueta-hora { padding: 1px 6px; background: rgba(7, 13, 28, .7); border: 1px solid color-mix(in srgb, var(--rojo) 55%, transparent); border-radius: 4px; box-shadow: none;
   color: #ffc2c2; font: 700 14px/1.2 'Zilla Slab', Georgia, serif; font-variant-numeric: tabular-nums; }
