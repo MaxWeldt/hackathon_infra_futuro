@@ -81,6 +81,7 @@ dd { margin: 0; }
 .tarjeta-alerta small { font-size: 14px; opacity: .85; text-transform: uppercase; letter-spacing: .04em; }
 .tarjeta-alerta.sel { border-color: #fff; }
 @keyframes tarjeta-alerta { 50% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--rojo) 35%, transparent); } }
+.piloto { padding: 6px 12px; border-radius: 999px; background: var(--marca); color: #04221D; font-size: 14px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .tarjeta-resuelta { display: grid; gap: 2px; text-align: left; padding: 10px 14px; background: #14532D; color: #fff; border: none; border-radius: 10px; box-shadow: 0 4px 16px rgba(0, 0, 0, .4); font-size: 16px; cursor: pointer; }
 .tarjeta-resuelta span { font-size: 14px; opacity: .9; }
 .boton-salvo { display: block; width: 100%; margin: 10px 0 0; padding: 12px; background: var(--marca); color: #04221D; border: none; border-radius: 8px; font: 700 15px Inter, system-ui, sans-serif; cursor: pointer; }

@@ -5,6 +5,7 @@ import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda, { PASO_MS, indicePaso } from './ZonaBusqueda'
 import Logo from './components/Logo'
+import { CALETA } from './geo'
 import CapaParticulas, { LIMITES, ZOOM_MIN, type TipoCapa } from './CapaParticulas'
 
 // Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
@@ -22,7 +23,7 @@ const ESTILO: Record<Estado, { color: string; clase?: string; label: string }> =
 }
 const SEMAFORO = { verde: C.verde, amarillo: C.amarillo, rojo: C.rojo }
 // ponytail: un solo sindicato en la demo; con varias caletas vendría del backend (Caleta.nombre)
-const SINDICATO = 'Sindicato Tumbes'
+const SINDICATO = `Sindicato ${CALETA.nombre}`
 const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALERTA_SAR'
 // estados en que el viaje está "en problemas": muestran "Marcar a salvo"
 const PENDIENTE: Estado[] = ['ATRASADO', 'LLAMANDO', 'ALERTA_CALETA', 'ALERTA_SAR']
@@ -41,17 +42,19 @@ function resumen(e: Evento) {
   return d.texto ?? d.zona_desc ?? d.detalle ?? ''
 }
 
-// Tras la intro del globo: vuelo suave hasta Caleta Tumbes
+// Tras la intro del globo: vuelo suave hasta la caleta
 function Vuelo({ activo }: { activo: boolean }) {
   const map = useMap()
   useEffect(() => {
-    if (activo) map.flyTo([-36.63, -73.1], 11, { duration: 2 })
+    if (activo) map.flyTo(VISTA.centro, VISTA.zoom, { duration: 2 })
   }, [activo, map])
   return null
 }
 
 type Inicio = { centro: [number, number]; zoom: number }
-const INICIO: Inicio = { centro: [-36.65, -73.25], zoom: 10 }
+// Bahía de Tongoy y ~15 mn mar adentro hacia el oeste/noroeste
+const VISTA: Inicio = { centro: [-30.2, -71.66], zoom: 11 }
+const INICIO = VISTA
 
 export default function App({ inicio = INICIO, volar = false }: { inicio?: Inicio; volar?: boolean }) {
   const [viajes, setViajes] = useState<Viaje[]>([])
@@ -60,6 +63,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const [detalle, setDetalle] = useState<ViajeDetalle | null>(null)
   const [offline, setOffline] = useState(false)
   const [demo, setDemo] = useState(false)
+  const [pilotoPre, setPilotoPre] = useState(false)
   const [msg, setMsg] = useState('')
   const [todosEventos, setTodosEventos] = useState(false)
   const [capa, setCapa] = useState<TipoCapa>('viento')
@@ -105,6 +109,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   }, [refrescar])
 
   useEffect(() => {
+    api.getPreflight().then((p) => setPilotoPre(api.esPiloto(p))).catch(() => {})
     const k = (e: KeyboardEvent) => e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && setDemo((x) => !x)
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
@@ -136,6 +141,10 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   const conteo = api.ESTADOS.map((s) => [s, viajes.filter((v) => v.estado === s).length] as const).filter(([, n]) => n > 0)
   const sel = detalle?.id === selId ? detalle : null
   const alertas = viajes.filter(enAlerta)
+  // piloto en vivo: sin botones de demo y con la hora real
+  const piloto = pilotoPre || api.esPiloto(reloj)
+  // ponytail: etiquetas arriba/abajo alternadas por longitud para que botes vecinos no se tapen; colisión real si hay >10 botes juntos
+  const lado = new Map([...viajes].sort((a, b) => (a.ultima_lon ?? a.zona_lon) - (b.ultima_lon ?? b.zona_lon)).map((v, i) => [v.id, i % 2 === 0]))
   const resueltas = viajes.filter((v) => {
     const r = v.alerta_resuelta
     return reloj && r?.ts && !PENDIENTE.includes(v.estado) && api.parseTs(reloj.ahora).getTime() - api.parseTs(r.ts).getTime() < RECIENTE_MS
@@ -153,9 +162,10 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
             </span>
           ))}
         </div>
+        {piloto && <span className="piloto">● Piloto en vivo · {CALETA.nombre}</span>}
         {api.USE_MOCK && <span className="aviso">MOCK</span>}
         {offline && <span className="aviso">sin conexión</span>}
-        <div className="reloj">{reloj ? api.hora(reloj.ahora) : '--:--'}<small>hora simulada</small></div>
+        <div className="reloj">{reloj ? api.hora(reloj.ahora) : '--:--'}<small>{piloto || reloj?.demo_speed === 1 ? 'hora real' : 'hora simulada'}</small></div>
       </header>
 
       <main>
@@ -195,7 +205,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                   pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
                   eventHandlers={{ click: () => setSelId(v.id) }}
                 >
-                  <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
+                  <Tooltip direction={lado.get(v.id) ? 'top' : 'bottom'} offset={[0, lado.get(v.id) ? -12 : 12]} permanent className="etiqueta">
                     {nombre(v)}
                   </Tooltip>
                 </CircleMarker>
@@ -293,7 +303,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
         )}
       </main>
 
-      {demo && (
+      {demo && !piloto && (
         <div className="demo">
           <button onClick={() => accion(api.postReset)}>Reset</button>
           <button disabled={selId == null} onClick={() => accion(() => api.postSimularSilencio(selId!))}>Simular silencio</button>

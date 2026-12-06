@@ -6,13 +6,13 @@ import { useMap } from 'react-leaflet'
 import { animar, cargarCampo, type Campo } from './particulas'
 
 export type TipoCapa = 'viento' | 'corriente'
-// detalle 0,05° alrededor de Tumbes y, al alejar el zoom, la región Valparaíso→Valdivia a 0,25°
+// detalle 0,05° alrededor de Tongoy y, al alejar el zoom, la región Caldera→San Antonio a 0,25°
 const ARCHIVOS: Record<TipoCapa, string[]> = {
-  viento: ['/data/viento_biobio.json', '/data/viento_region.json'],
-  corriente: ['/data/corriente_biobio.json', '/data/corriente_region.json'],
+  viento: ['/data/viento_caleta.json', '/data/viento_region.json'],
+  corriente: ['/data/corriente_caleta.json', '/data/corriente_region.json'],
 }
 /** Límites del mapa = área de la región: no se puede alejar ni arrastrar más allá de donde hay datos */
-export const LIMITES: [[number, number], [number, number]] = [[-40, -77], [-33, -71]]
+export const LIMITES: [[number, number], [number, number]] = [[-33.5, -74.5], [-27, -70.5]]
 export const ZOOM_MIN = 8
 // La corriente es ~20 veces más lenta que el viento: se exagera su velocidad visual y se ajustan los cortes de color
 const AJUSTE: Record<TipoCapa, { escala: number; cortes: [number, number, number]; n: number }> = {

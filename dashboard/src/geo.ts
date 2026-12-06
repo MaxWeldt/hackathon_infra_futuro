@@ -11,6 +11,9 @@ const partes = (v: number) => {
 const coma = (x: number) => x.toFixed(1).replace('.', ',')
 
 /** -36.64 → "36° 38,4′ S" */
+// Caleta del piloto: Tongoy (bahía de Tongoy, Coquimbo)
+export const CALETA = { nombre: 'Tongoy', lat: -30.2563, lon: -71.4993 }
+
 export const gm = (v: number, pos: string, neg: string) => {
   const { g, m } = partes(v)
   return `${g}° ${coma(m)}′ ${v < 0 ? neg : pos}`
