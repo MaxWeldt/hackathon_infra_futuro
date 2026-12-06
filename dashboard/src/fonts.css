@@ -1,0 +1,8 @@
+/* Fuentes de la consola (diseño "Puente", docs/diseño/MenuPuente.dc.html), autohospedadas (Google Fonts, OFL).
+   Barlow para el texto; Barlow Semi Condensed para títulos, nombres de botes y avisos. */
+@font-face { font-family: "Barlow"; font-weight: 400; font-display: swap; src: url("./assets/fonts/barlow-400-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 500; font-display: swap; src: url("./assets/fonts/barlow-500-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow"; font-weight: 600; font-display: swap; src: url("./assets/fonts/barlow-600-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 500; font-display: swap; src: url("./assets/fonts/barlow-semi-condensed-500-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url("./assets/fonts/barlow-semi-condensed-600-latin.woff2") format("woff2"); }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-display: swap; src: url("./assets/fonts/barlow-semi-condensed-700-latin.woff2") format("woff2"); }

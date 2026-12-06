@@ -76,6 +76,14 @@ function inicial(): ViajeDetalle[] {
   ev(v3, -5, 'cambio_estado', { de: 'LLAMANDO', a: 'ALERTA_CALETA', motivo: 'no contestó' })
   ev(v3, -5, 'alerta_contactos', { texto: 'Estrella del Mar sin contacto desde las 14:20.' })
   ev(v3, -5, 'deriva', { lat: -30.14, lon: -71.73, t0: ts(-40) })
+  ev(v3, -4, 'aviso_botes_cercanos', {
+    radio_mn: 10, motivo_alerta: 'silencio', canal: 'telegram', origen: { lat: -30.14, lon: -71.73, posicion: 'checkin' },
+    cercanos: [
+      { viaje_id: 2, embarcacion: 'Doña Rosa', pescador: 'Juan Soto', distancia_mn: 6.1, lat: -30.21, lon: -71.64, fantasma: false, avisado: true },
+      { viaje_id: 1, embarcacion: 'San Pedro II', pescador: 'Pedro Rojas', distancia_mn: 8.2, lat: -30.18, lon: -71.58, fantasma: true, avisado: false, motivo: 'viaje fantasma (solo mapa)' },
+    ],
+    avisados: [{ viaje_id: 2, pescador: 'Juan Soto', canal: 'telegram', estado: 'simulado' }],
+  })
   return [v1, v2, v3]
 }
 
