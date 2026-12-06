@@ -5,16 +5,20 @@ import * as api from './api'
 import type { Estado, Evento, Reloj, Viaje, ViajeDetalle } from './api'
 import ZonaBusqueda from './ZonaBusqueda'
 
-const ESTILO: Record<Estado, { color: string; clase?: string }> = {
-  PLANIFICADO: { color: '#4aa3ff' },
-  EN_MAR: { color: '#2ecc71' },
-  ATRASADO: { color: '#f1c40f', clase: 'pulso' },
-  LLAMANDO: { color: '#f1c40f', clase: 'pulso' },
-  ALERTA_CALETA: { color: '#ff3b3b', clase: 'parpadeo' },
-  ALERTA_SAR: { color: '#ff3b3b', clase: 'parpadeo' },
-  REGRESADO: { color: '#8a8f98' },
+// Leaflet pinta SVG con atributos (no acepta var()): se leen las variables de index.css una vez.
+const css = (v: string) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
+const C = { verde: css('--verde'), amarillo: css('--amarillo'), rojo: css('--rojo'), gris: css('--gris'), azul: css('--azul'), texto: css('--texto') }
+
+const ESTILO: Record<Estado, { color: string; clase?: string; label: string }> = {
+  PLANIFICADO: { color: C.azul, label: 'Planificado' },
+  EN_MAR: { color: C.verde, label: 'En mar' },
+  ATRASADO: { color: C.amarillo, clase: 'pulso', label: 'Atrasado' },
+  LLAMANDO: { color: C.amarillo, clase: 'pulso', label: 'Llamando' },
+  ALERTA_CALETA: { color: C.rojo, clase: 'parpadeo', label: 'Alerta caleta' },
+  ALERTA_SAR: { color: C.rojo, clase: 'parpadeo', label: 'Alerta SAR' },
+  REGRESADO: { color: C.gris, label: 'Regresó' },
 }
-const SEMAFORO = { verde: '#2ecc71', amarillo: '#f1c40f', rojo: '#ff3b3b' }
+const SEMAFORO = { verde: C.verde, amarillo: C.amarillo, rojo: C.rojo }
 const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALERTA_SAR'
 const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 

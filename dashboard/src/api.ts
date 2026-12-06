@@ -93,4 +93,4 @@ export const postEscalar = (id: number) => (USE_MOCK ? mock.setEstado(id, 'ALERT
 // SQLite devuelve datetimes sin zona: son UTC.
 export const parseTs = (s: string) => new Date(/[zZ]|[+-]\d\d:\d\d$/.test(s) ? s : s + 'Z')
 export const hora = (s: string | null | undefined, seg = false) =>
-  s ? parseTs(s).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hour: '2-digit', minute: '2-digit', second: seg ? '2-digit' : undefined }) : '—'
+  s ? parseTs(s).toLocaleTimeString('es-CL', { timeZone: 'America/Santiago', hourCycle: 'h23', hour: '2-digit', minute: '2-digit', second: seg ? '2-digit' : undefined }) : '—'
