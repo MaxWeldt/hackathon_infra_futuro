@@ -40,7 +40,8 @@ def pil(monkeypatch):
                         ({"file_path": "voice/f.oga"} if m == "getFile" else {"message_id": 1}))
     monkeypatch.setattr(notificaciones, "llamar", lambda to, modo, v: reg["llamar"].append((to, modo)) or f"c-{to}")
     monkeypatch.setattr(notificaciones, "enviar_whatsapp", lambda *a, **k: pytest.fail("piloto: sin WhatsApp"))
-    monkeypatch.setattr(stt_tts, "transcribir", lambda *a: pytest.fail("piloto: nunca la transcripción simulada"))
+    monkeypatch.setattr(stt_tts, "transcribir", lambda *a: pytest.fail("nunca la transcripción simulada"))
+    monkeypatch.setattr(transcripcion, "transcribir", transcripcion.transcribir_groq)  # la real (Groq)
     return reg
 
 
@@ -92,7 +93,7 @@ def test_env_de_piloto(monkeypatch):
         assert config.MODO == "piloto" and config.DEMO_SPEED == 1
         assert (config.INTERVALO_CHECKIN_MIN_DEFAULT, config.GRACIA_CHECKIN_MIN, config.GRACIA_ETA_MIN) == (120, 45, 60)
         assert config.PILOTO_CONTACTOS == EQUIPO and config.TELEFONO_SINDICATO == EQUIPO[0]
-        assert config.PILOTO_LLAMAR_PESCADOR is False and config.TRANSCRIPCION == "groq"
+        assert config.PILOTO_LLAMAR_PESCADOR is False
         assert config.DATABASE_URL.endswith("/piriguin_piloto.db")  # nunca la base de la demo
         monkeypatch.setenv("MODO_PILOTO", "false")
         importlib.reload(config)

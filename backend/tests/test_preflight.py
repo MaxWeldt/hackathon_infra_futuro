@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from backend import config, db
 from backend.main import app
 from backend.seed import seed
-from backend.servicios import notificaciones, preflight, scheduler
+from backend.servicios import notificaciones, preflight, scheduler, transcripcion
 
 
 class Resp:
@@ -26,7 +26,13 @@ def pf(monkeypatch):
     llamadas = []
     monkeypatch.setattr(notificaciones, "enviar_whatsapp", lambda *a, **k: llamadas.append(("wa", a)))
     monkeypatch.setattr(notificaciones, "llamar", lambda *a, **k: llamadas.append(("call", a)))
-    monkeypatch.setattr(preflight, "_http_get", lambda url, **k: Resp(data={"ok": True} if url.endswith("/health") else None))
+    def get(url, **k):
+        if url == preflight.GROQ_MODELOS_URL:
+            return Resp(data={"data": [{"id": transcripcion.MODELO}]})
+        return Resp(data={"ok": True} if url.endswith("/health") else None)
+
+    monkeypatch.setattr(preflight, "_http_get", get)
+    monkeypatch.setattr(config, "GROQ_API_KEY", "gsk_prueba")  # notas de voz: Groq siempre (sin clave = ❌)
     monkeypatch.setattr(config, "SCHEDULER_ACTIVO", True)
     monkeypatch.setattr(config, "PUBLIC_BASE_URL", "https://demo.ngrok.app")
     monkeypatch.setitem(scheduler.ESTADO, "corriendo", True)
@@ -49,6 +55,7 @@ def test_preflight_simulado_esta_listo_y_no_envia_nada(pf):
     assert c["Base de datos"]["estado"] == "✅" and c["Scheduler"]["estado"] == "✅"
     assert c["WhatsApp"]["estado"] == "⚠️" and c["Llamadas"]["estado"] == "⚠️"
     assert "DEMO_SPEED" in c["Reloj simulado"]["detalle"]
+    assert c["Transcripción de audio"]["estado"] == "✅"
     assert pf == []  # ni mensajes ni llamadas
 
 

@@ -118,10 +118,6 @@ if WHATSAPP_DESTINO_DEMO and WHATSAPP_DESTINO_DEMO not in TELEFONOS_PERMITIDOS:
     TELEFONOS_PERMITIDOS.append(WHATSAPP_DESTINO_DEMO)  # el destino demo está permitido por definición
 NUMEROS_PERMITIDOS: set[str] = set(TELEFONOS_PERMITIDOS)  # alias (set) para chequear con `in`
 
-# Transcripción de notas de voz: "groq" (Whisper, GROQ_API_KEY) o "stt_tts" (servicio de Max).
-# En MODO_PILOTO siempre "groq": nunca se usa una transcripción simulada con pescadores reales.
-TRANSCRIPCION = os.getenv("TRANSCRIPCION", "stt_tts").strip().lower()
-
 # ---- MODO PILOTO -------------------------------------------------------------------------------------
 # PILOTO_CONTACTOS: celulares DEL EQUIPO (E.164, separados por comas). En piloto reemplazan a los contactos
 # de emergencia de TODOS los pescadores al alertar, y el primero es el sindicato. Nunca se molesta a una
@@ -136,7 +132,6 @@ if MODO_PILOTO:
     GRACIA_CHECKIN_MIN = 45
     GRACIA_ETA_MIN = 60
     TELEFONO_SINDICATO = PILOTO_CONTACTOS[0] if PILOTO_CONTACTOS else ""
-    TRANSCRIPCION = "groq"
 
 # Coeficientes de abatimiento "leeway" (fracción de la velocidad del viento a 10 m).
 # PLACEHOLDERS: validar con IAMSAR / OpenDrift Leeway (Rafa).

@@ -1,7 +1,7 @@
 # DUEÑO: Lucas — webhook de WhatsApp (Twilio) + enrutamiento (PLAN.md T-L5)
 """Responde a Twilio al instante (TwiML vacío) y procesa en background:
 
-audio → stt_tts.transcribir → parser_llm.parsear → según la intención:
+audio → transcripcion.transcribir (Groq Whisper) → parser_llm.parsear → según la intención:
 - emergencia → viajes.marcar_emergencia (si no hay viaje abierto, se crea uno para poder alertar)
 - regreso    → viajes.registrar_regreso
 - zarpe      → si faltan datos: borrador por teléfono + mensajes.pedir_dato_faltante
@@ -38,7 +38,7 @@ TXT_AYUDA = "Para registrar su salida, cuénteme a dónde va, cuántos van y a q
 TXT_ANOTADO = "Anotado. Gracias por avisar."
 TXT_SIN_VIAJE_REGRESO = "No tengo un viaje abierto a su nombre. ¡Que esté bien!"
 TXT_YA_EN_MAR = "Ya tiene un viaje abierto. Cuando vuelva a tierra, avíseme con un 'llegué'."
-TXT_NO_ENTENDI_AUDIO = "No pude escuchar bien el audio. ¿Me lo puede repetir o escribir?"
+TXT_NO_ENTENDI_AUDIO = "No le entendí el audio, ¿me lo puede escribir?"
 TXT_ERROR = "Tuve un problema procesando su mensaje. ¿Me lo puede repetir?"
 TXT_CONFIRMAR = ("Recibimos su mensaje y la caleta está atenta. ¿Están bien? Responda OK o mande su ubicación; "
                  "si necesitan ayuda, escriba AUXILIO.")
@@ -170,18 +170,21 @@ def _caleta_dict(s: Session, caleta_id: int | None) -> dict:
 
 def _texto_de(body: str, num_media: int, media_url: str | None, content_type: str | None,
               viaje_id: int | None = None) -> str | None:
-    """Texto del mensaje; si trae audio, lo transcribe. None si el audio no se pudo transcribir."""
+    """Texto del mensaje; si trae audio, lo transcribe con Groq Whisper (siempre, demo y piloto).
+    None si el audio no se pudo transcribir (falla o transcripción vacía) y no hay texto escrito."""
     texto = (body or "").strip()
     if num_media and media_url and (content_type or "").startswith("audio"):
         try:
-            # Piloto (o TRANSCRIPCION=groq): Whisper real. Nunca el mock de stt_tts con pescadores reales.
-            fn = transcripcion.transcribir if transcripcion.activa() else stt_tts.transcribir
-            transcrito = externos.llamar(externos.STT_TTS, "transcribir", fn, media_url, content_type)
+            transcrito = externos.llamar(externos.STT_TTS, "transcribir", transcripcion.transcribir,
+                                         media_url, content_type)
             print(f"[WA] transcripción: {transcrito!r}")
-            texto = f"{texto} {transcrito}".strip()
         except Exception as e:  # noqa: BLE001
             externos.registrar(e, viaje_id, servicio=externos.STT_TTS, operacion="transcribir")
             return texto or None
+        if not (transcrito or "").strip():
+            print("[WA] transcripción vacía")
+            return texto or None
+        texto = f"{texto} {transcrito.strip()}".strip()
     return texto
 
 

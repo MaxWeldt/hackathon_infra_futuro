@@ -15,7 +15,6 @@ Comandos para **PowerShell**, desde la carpeta del repo (`hackathon_infra_futuro
 | Contactos al alertar | familia del seed | **solo `PILOTO_CONTACTOS`** (equipo). El primero es el sindicato |
 | Llamadas | `TELEFONOS_PERMITIDOS` | solo `PILOTO_CONTACTOS` (y en la lista blanca) o el propio pescador si `PILOTO_LLAMAR_PESCADOR=true`. **Nunca otro número** |
 | Tiempos | check-in 120 min, gracia 20 min, ETA + 30 min | check-in 120 min, gracia **45** min, ETA + **60** min (minutos reales) |
-| Notas de voz | `stt_tts` (Max, simulado) | **Groq Whisper** (nunca la transcripción simulada) |
 | `/api/demo/reset`, `avanzar`, `velocidad`, `simular_silencio` | funcionan | **409** |
 
 Lo que se mantiene: el botón *escalar*, la resolución desde el dashboard, el preflight y `/api/demo/cuota`.
@@ -146,5 +145,5 @@ Prueba de punta a punta con el celular de alguien del equipo:
 
 - **El preflight marca ❌ «Contactos del piloto»:** agregar esos números a `TELEFONOS_PERMITIDOS` y reiniciar.
 - **El preflight marca ❌ «Reloj» en piloto:** reiniciar uvicorn. El reloj vuelve a la hora real.
-- **El pescador manda audio y el bot dice «No pude escuchar bien el audio»:** revisar ✅ «Transcripción de audio» (`GROQ_API_KEY`). Mientras tanto, que escriba.
+- **El pescador manda audio y el bot dice «No le entendí el audio, ¿me lo puede escribir?»:** revisar ✅ «Transcripción de audio» (`GROQ_API_KEY`; las notas de voz siempre van a Groq Whisper, en demo y en piloto). Mientras tanto, que escriba.
 - **Volver a un respaldo:** detener uvicorn y copiar `backups\piriguin_piloto_<fecha>.db` sobre `piriguin_piloto.db`.

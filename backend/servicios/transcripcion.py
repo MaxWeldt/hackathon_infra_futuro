@@ -1,8 +1,8 @@
 # DUEÑO: Lucas — transcripción real de notas de voz (Groq Whisper) para el núcleo
-"""Mientras stt_tts.transcribir (Max) siga simulado, el piloto NO puede usarlo: devolvería siempre el mismo
-zarpe aunque el pescador diga "nos volcamos". En MODO_PILOTO (o con TRANSCRIPCION=groq) las notas de voz se
-transcriben aquí: se descarga el audio (Telegram: URL del getFile; Twilio: auth básica) y va a Groq
-(whisper-large-v3-turbo, español), igual que POST /transcribir de Benja.
+"""TODA nota de voz (demo y piloto, WhatsApp y Telegram) se transcribe aquí: se descarga el audio
+(Telegram: URL del getFile; Twilio: auth básica) y va a Groq (whisper-large-v3-turbo, español), igual que
+POST /transcribir de Benja. stt_tts.transcribir (mock de Max) ya no se usa en el núcleo: solo en los tests
+(conftest reemplaza `transcribir` por el mock para que no salgan a la red).
 
 Los errores nunca incluyen el token del bot (la URL de Telegram lo trae).
 """
@@ -18,10 +18,6 @@ TIMEOUT_DESCARGA_S = 10
 TIMEOUT_GROQ_S = 20
 EXTENSIONES = {"ogg": "ogg", "oga": "ogg", "opus": "ogg", "mpeg": "mp3", "mp3": "mp3", "mp4": "m4a", "m4a": "m4a",
                "x-m4a": "m4a", "aac": "m4a", "wav": "wav", "x-wav": "wav", "webm": "webm", "amr": "amr"}
-
-
-def activa() -> bool:
-    return config.MODO_PILOTO or config.TRANSCRIPCION == "groq"
 
 
 def _nombre_archivo(content_type: str | None) -> str:
@@ -48,7 +44,7 @@ def _groq(nombre: str, audio: bytes) -> str:
     return (t.text or "").strip()
 
 
-def transcribir(media_url: str, content_type: str | None = None) -> str:
+def transcribir_groq(media_url: str, content_type: str | None = None) -> str:
     """Misma firma que stt_tts.transcribir. Lanza RuntimeError (sin secretos) si no se puede."""
     if not config.GROQ_API_KEY:
         raise RuntimeError("Falta GROQ_API_KEY: no se pueden transcribir notas de voz")
@@ -56,3 +52,6 @@ def transcribir(media_url: str, content_type: str | None = None) -> str:
         return _groq(_nombre_archivo(content_type), descargar(media_url))
     except Exception as e:  # noqa: BLE001
         raise RuntimeError(f"{type(e).__name__}: {telegram.sin_token(str(e))[:200]}") from None
+
+
+transcribir = transcribir_groq  # punto de uso del núcleo (los tests lo reemplazan)

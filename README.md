@@ -17,6 +17,10 @@ del sandbox de Twilio en `https://<ngrok>/webhooks/whatsapp`.
 
 ## Transcripción de audio
 
+Las notas de voz de WhatsApp y Telegram se transcriben SIEMPRE con Groq Whisper (`backend/servicios/transcripcion.py`,
+demo y piloto). Sin `GROQ_API_KEY` o si Groq falla, el bot responde "No le entendí el audio, ¿me lo puede escribir?".
+El mock `stt_tts.transcribir` solo se usa en los tests.
+
 Configura `GROQ_API_KEY` en `.env` y envía el archivo como multipart en el campo `audio`:
 
 ```bash

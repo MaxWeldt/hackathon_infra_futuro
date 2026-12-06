@@ -100,20 +100,15 @@ def check_piloto_contactos() -> dict:
 
 
 def check_transcripcion() -> dict:
-    """Notas de voz. Piloto: Groq obligatorio (nunca la transcripción simulada). Valida la clave (solo GET)."""
-    if not transcripcion.activa():
-        return _check("Transcripción de audio", AVISO, "stt_tts de Max (TRANSCRIPCION=groq para usar Whisper)",
-                      bloqueante=False)
+    """Notas de voz: siempre Groq Whisper (demo y piloto). Valida la clave (solo GET)."""
     if not config.GROQ_API_KEY:
-        return _check("Transcripción de audio", FALLA if config.MODO_PILOTO else AVISO,
-                      "Falta GROQ_API_KEY: las notas de voz no se pueden transcribir", bloqueante=config.MODO_PILOTO)
+        return _check("Transcripción de audio", FALLA, "Falta GROQ_API_KEY: las notas de voz no se pueden transcribir")
     try:
         r = _http_get(GROQ_MODELOS_URL, headers={"Authorization": f"Bearer {config.GROQ_API_KEY}"})
     except Exception as e:  # noqa: BLE001
         return _check("Transcripción de audio", AVISO, f"Groq no responde ({type(e).__name__})", bloqueante=False)
     if r.status_code in (401, 403):
-        return _check("Transcripción de audio", FALLA, f"GROQ_API_KEY rechazada ({r.status_code})",
-                      bloqueante=config.MODO_PILOTO)
+        return _check("Transcripción de audio", FALLA, f"GROQ_API_KEY rechazada ({r.status_code})")
     if r.status_code != 200:
         return _check("Transcripción de audio", AVISO, f"Groq respondió {r.status_code}", bloqueante=False)
     modelos = {m.get("id") for m in (r.json().get("data") or [])}

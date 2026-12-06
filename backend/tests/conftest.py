@@ -50,12 +50,15 @@ def _config_segura(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "SCHEDULER_ACTIVO", False)
     # Modo demo aunque el .env diga MODO_PILOTO=true (los tests del piloto lo activan con monkeypatch)
     for nombre, valor in {"MODO_PILOTO": False, "MODO": "demo", "PILOTO_CONTACTOS": [], "PILOTO_LLAMAR_PESCADOR": True,
-                          "TRANSCRIPCION": "stt_tts", "GROQ_API_KEY": "", "DEMO_SPEED": 60.0,
+                          "GROQ_API_KEY": "", "DEMO_SPEED": 60.0,
                           "INTERVALO_CHECKIN_MIN_DEFAULT": 120, "GRACIA_CHECKIN_MIN": 20, "GRACIA_ETA_MIN": 30}.items():
         monkeypatch.setattr(config, nombre, valor)
-    from backend.servicios import externos
+    from backend.servicios import externos, stt_tts, transcripcion
 
     externos.ULTIMOS_ERRORES.clear()
+    # Las notas de voz usan Groq Whisper; en los tests, el mock de stt_tts (y sin red). Se busca al llamar,
+    # así cada test puede reemplazar stt_tts.transcribir. Los tests de Groq usan transcripcion.transcribir_groq.
+    monkeypatch.setattr(transcripcion, "transcribir", lambda url, ct=None: stt_tts.transcribir(url, ct))
 
 
 @pytest.fixture(autouse=True)
