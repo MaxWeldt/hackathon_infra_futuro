@@ -179,5 +179,7 @@ def clasificar(puntos: list[dict]) -> dict:
 def evaluar(lat: float, lon: float, desde: datetime, hasta: datetime, usar_fixture: bool = False) -> dict:
     marine, viento, fuente = _obtener(lat, lon, usar_fixture)
     serie = _armar_serie(marine, viento)
-    puntos = _ventana(serie, _local_naive(desde), _local_naive(hasta), desplazar=(fuente == "fixture"))
+    # desplazar siempre: con DEMO_SPEED el reloj simulado se sale del pronóstico (3 días) en ~70 min reales;
+    # entonces se usan las mismas horas del reloj en el primer día con datos.
+    puntos = _ventana(serie, _local_naive(desde), _local_naive(hasta), desplazar=True)
     return {**clasificar(puntos), "serie": puntos, "fuente": fuente}

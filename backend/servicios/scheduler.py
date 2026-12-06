@@ -12,13 +12,14 @@ Protección contra dobles disparos:
 """
 import asyncio
 import logging
+import time
 from datetime import datetime, timedelta
 
 from sqlmodel import Session, select
 
 from backend import config, db, reloj
 from backend.models import Estado, Evento, Pescador, Viaje
-from backend.servicios import mensajes, notificaciones, viajes
+from backend.servicios import envios, mensajes, viajes
 
 log = logging.getLogger(__name__)
 
@@ -57,12 +58,12 @@ def _tick_en_mar(s: Session, v: Viaje, ahora: datetime) -> None:
         if ahora - base >= _min(v.intervalo_checkin_min or config.INTERVALO_CHECKIN_MIN_DEFAULT):
             v.checkin_pedido_ts = ahora  # se marca ANTES de enviar: no se repite el pedido
             s.add(v)
-            texto = mensajes.pedir_checkin(v)
+            texto = mensajes.pedir_checkin(v, *viajes.nombres_de(s, v))
             s.add(Evento(viaje_id=v.id, ts=ahora, tipo="checkin_pedido", detalle_json={"texto": texto}))
             s.commit()
             pescador = s.get(Pescador, v.pescador_id)
             if pescador:
-                viajes._accion(s, v, "pedir_checkin", notificaciones.enviar_whatsapp, pescador.telefono_e164, texto)
+                viajes._mensaje(s, v, pescador.telefono_e164, texto, "pedir_checkin")
                 s.commit()
 
 
@@ -74,7 +75,13 @@ def _tick_viaje(s: Session, v: Viaje, ahora: datetime) -> None:
     elif estado == Estado.ATRASADO and ahora - desde >= _min(config.ATRASADO_A_LLAMADA_MIN):
         viajes.transicionar(v, Estado.LLAMANDO, "atrasado sin respuesta", s)
     elif estado == Estado.LLAMANDO and ahora - desde >= _min(config.ESPERA_RESULTADO_LLAMADA_MIN):
-        viajes.transicionar(v, Estado.ALERTA_CALETA, "llamada sin resultado", s)
+        if envios.es_simulada(v.llamada_id):
+            motivo = "llamada simulada: se asume que no contestó"
+        elif not v.llamada_id:
+            motivo = "llamada no realizada: se asume que no contestó"
+        else:
+            motivo = "llamada sin resultado"
+        viajes.transicionar(v, Estado.ALERTA_CALETA, motivo, s)
     elif estado == Estado.ALERTA_CALETA and ahora - desde >= _min(config.ALERTA_CALETA_A_SAR_MIN):
         viajes.transicionar(v, Estado.ALERTA_SAR, "alerta caleta sin novedades", s)
 
@@ -92,13 +99,25 @@ def tick() -> None:
                 s.rollback()
 
 
+# Estado del loop de fondo (lo lee el preflight): tiempos en segundos REALES (time.time()).
+ESTADO = {"corriendo": False, "ultimo_tick": None, "ticks": 0, "ultimo_error": None}
+
+
 async def loop() -> None:
     """Tarea de fondo: tick cada TICK_SEGUNDOS reales, sin bloquear el event loop."""
-    while True:
-        try:
-            await asyncio.to_thread(tick)
-        except asyncio.CancelledError:
-            raise
-        except Exception:  # noqa: BLE001
-            log.exception("tick falló")
-        await asyncio.sleep(config.TICK_SEGUNDOS)
+    ESTADO["corriendo"] = True
+    try:
+        while True:
+            try:
+                await asyncio.to_thread(tick)
+                ESTADO["ultimo_error"] = None
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # noqa: BLE001
+                log.exception("tick falló")
+                ESTADO["ultimo_error"] = repr(e)
+            ESTADO["ultimo_tick"] = time.time()
+            ESTADO["ticks"] += 1
+            await asyncio.sleep(config.TICK_SEGUNDOS)
+    finally:
+        ESTADO["corriendo"] = False

@@ -1,0 +1,101 @@
+/* Paquete SAR (/sar/:id) — valores de docs/diseño/PaqueteSAR.dc.html.
+   Único cambio: títulos de sección #1A7F72 en vez de #1F8F80 (3,96:1 → 4,86:1 sobre blanco). */
+.ps {
+  --ps-tinta: #0B2236;
+  --ps-sec: #5A6E7E;
+  --ps-linea: #E3E9EE;
+  --ps-seccion: #1A7F72;
+  --ps-verde: #3CC4AE;
+  --ps-rojo: #B4231F;
+  min-height: 100vh; background: #070D1C; padding: 32px 20px; box-sizing: border-box;
+  font-family: Inter, system-ui, sans-serif; color: var(--ps-tinta);
+}
+.ps p { margin: 0; }
+.ps-contenedor { max-width: 1120px; margin: 0 auto; display: flex; flex-direction: column; gap: 16px; }
+.ps-cargando { color: #fff; max-width: 1120px; margin: 0 auto; }
+.mono { font-family: 'JetBrains Mono', monospace; }
+.b { font-weight: 600; }
+.ps-sec { color: var(--ps-sec); font-size: 15px; }
+.ps-13 { font-size: 13px; }
+.ps-14 { font-size: 14px; }
+.ps-15 { font-size: 15px; }
+.ps-pila { display: flex; flex-direction: column; gap: 6px; }
+.ps-pila-4 { gap: 4px; }
+.ps-pila-12 { gap: 12px; }
+
+/* Barra superior */
+.ps-barra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ps-acciones { display: flex; flex-wrap: wrap; gap: 10px; }
+.ps-btn { font: 600 15px Inter, system-ui, sans-serif; text-decoration: none; color: #fff; background: none; border: 1px solid #2A3E5C; border-radius: 10px; padding: 11px 16px; cursor: pointer; }
+.ps-btn:hover { border-color: #4A6488; }
+.ps-btn-copiar { color: #04221D; background: var(--ps-verde); border-color: var(--ps-verde); font-weight: 700; }
+
+/* Aviso: el viaje ya no está en búsqueda (fuera de la ficha) */
+.ps-resuelta { background: #14532D; color: #fff; border-radius: 12px; padding: 14px 20px; font-size: 17px; font-weight: 600; }
+@media print { .ps-resuelta { border: 2px solid #14532D; color: #14532D; background: #fff; } }
+
+/* Ficha */
+.ps-ficha { background: #fff; border-radius: 16px; overflow: hidden; }
+.ps h2 { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--ps-seccion); }
+
+/* Encabezado oscuro (fijado aquí; antes lo heredaba de la regla `header` de index.css) */
+.ps-cab { background: #111827; padding: 28px 32px; border-bottom: 1px solid var(--ps-linea); display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.ps-sobre { font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: #fff; }
+.ps h1 { margin: 0; font: 700 40px/1.05 'Space Grotesk', sans-serif; letter-spacing: -.02em; color: var(--ps-verde); }
+.ps-estado { display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.ps-etiqueta { border-radius: 999px; padding: 6px 14px; font-size: 14px; font-weight: 700; letter-spacing: .04em; border: 1px solid; }
+.ps-etiqueta.rojo { background: #FDECEC; color: var(--ps-rojo); border-color: #F3B7B5; }
+.ps-etiqueta.ambar { background: #FFF4DE; color: #8A5A00; border-color: #F2D49B; }
+.ps-etiqueta.verde { background: #EAF8F5; color: var(--ps-seccion); border-color: #B5E6DC; }
+.ps-hace { text-align: right; }
+.ps-hace .ps-sec { font-size: 13px; }
+.ps-hace-valor { font: 700 34px/1 'Space Grotesk', sans-serif; color: #fff; }
+.ps-cab .ps-sec { color: #B9CAD6; } /* secundario sobre el encabezado oscuro (10,5:1) */
+
+/* Cuerpo en dos columnas (se apilan solas en pantallas chicas) */
+.ps-cuerpo, .ps-fila { display: flex; flex-wrap: wrap; }
+.ps-donde { flex: 999 1 560px; min-width: 0; padding: 28px 32px; border-right: 1px solid var(--ps-linea); display: flex; flex-direction: column; gap: 18px; }
+.ps-lado { flex: 1 1 340px; min-width: 0; padding: 28px 32px; display: flex; flex-direction: column; gap: 24px; }
+.ps-titulo-fila { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.ps-sin-gps { background: #FFF4DE; color: #8A5A00; border-radius: 6px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+.ps-coord { font: 700 30px 'JetBrains Mono', monospace; letter-spacing: -.01em; }
+
+/* Mini mapa: fondo azul noche como el diseño; tiles OSM oscurecidos y teñidos */
+.ps-mapa { height: 230px; border-radius: 12px; background: #0E2240; }
+.ps-tiles { filter: invert(1) hue-rotate(185deg) saturate(.5) brightness(.7) contrast(.9); }
+.ps-etq { background: none; border: none; box-shadow: none; padding: 0; color: #9FC3D6; font: 12px Inter, sans-serif; text-shadow: 0 0 3px #0E2240, 0 0 3px #0E2240; }
+.ps-etq::before { display: none; }
+.ps-etq-ref { color: #fff; font-size: 13px; font-weight: 600; }
+
+.ps-tabla { border: 1px solid var(--ps-linea); border-radius: 12px; overflow: hidden; }
+.ps-tabla-fila { display: grid; grid-template-columns: 80px minmax(0, 1fr) 110px; gap: 12px; padding: 12px 16px; border-top: 1px solid var(--ps-linea); font-size: 16px; }
+.ps-tabla-cab { padding: 10px 16px; border-top: none; background: #F4F7F9; font-size: 13px; font-weight: 600; color: var(--ps-sec); }
+.ps-tabla-fila.ultima { background: #EAF8F5; font-weight: 700; }
+
+.ps-grilla { display: grid; grid-template-columns: 110px minmax(0, 1fr); row-gap: 8px; column-gap: 12px; font-size: 16px; }
+.ps-grilla > .ps-sec { font-size: 16px; }
+
+.ps-linea { list-style: none; margin: 0 0 0 6px; padding: 0; border-left: 2px solid var(--ps-linea); }
+.ps-linea li { display: flex; gap: 12px; padding: 0 0 12px 14px; font-size: 15px; }
+.ps-linea li:last-child { padding-bottom: 0; }
+.ps-linea time { flex: none; width: 48px; color: var(--ps-sec); }
+.ps-linea li.alerta, .ps-linea li.alerta time { color: var(--ps-rojo); font-weight: 600; }
+
+.ps-fila { border-top: 1px solid var(--ps-linea); }
+.ps-fila > section { flex: 1 1 420px; min-width: 0; padding: 24px 32px; }
+.ps-borde-izq { border-left: 1px solid var(--ps-linea); }
+.ps-condiciones { display: flex; flex-wrap: wrap; gap: 28px; }
+.ps-valor { font-size: 20px; font-weight: 700; }
+
+.ps-dictar { border-top: 1px solid var(--ps-linea); padding: 24px 32px; background: #F4F7F9; display: flex; flex-direction: column; gap: 10px; }
+.ps-dictar p { font-size: 17px; line-height: 1.6; max-width: 900px; }
+.ps-pie { padding: 16px 32px; font-size: 13px; color: var(--ps-sec); border-top: 1px solid var(--ps-linea); }
+
+/* Impresión: solo la ficha, a hoja completa, con los colores del diseño */
+@media print {
+  .ps { background: #fff; padding: 0; min-height: 0; }
+  .ps-barra { display: none; }
+  .ps-contenedor { max-width: none; }
+  .ps-ficha { border-radius: 0; box-shadow: none; }
+  .ps, .ps * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

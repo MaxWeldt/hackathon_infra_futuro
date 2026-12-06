@@ -9,7 +9,7 @@ from backend import config, db, reloj
 from backend.main import app
 from backend.models import Estado, Evento, Viaje
 from backend.seed import seed
-from backend.servicios import deriva, notificaciones, scheduler, viajes
+from backend.servicios import deriva, envios, notificaciones, scheduler, viajes
 
 T0 = datetime(2026, 12, 5, 8, 0, tzinfo=timezone(timedelta(hours=-3)))
 
@@ -43,8 +43,15 @@ def llamadas(monkeypatch):
         return f"call-{len(reg['llamar'])}"
 
     monkeypatch.setattr(notificaciones, "llamar", llamar)
+    # WhatsApp "real" con el pescador de los tests (+56900000001) como celular del sandbox
+    monkeypatch.setattr(config, "WHATSAPP_REAL", True)
+    monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56900000001")
+    monkeypatch.setattr(config, "LLAMADAS_REALES", True)
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", ["+56900000001"])
+    monkeypatch.setattr(config, "NUMEROS_PERMITIDOS", {"+56900000001"})
     monkeypatch.setattr(
-        notificaciones, "avisar_contactos", lambda vid, texto, llamar_tambien=False: reg["avisar"].append((vid, llamar_tambien))
+        envios, "avisar_contactos",
+        lambda vid, texto, llamar_tambien=False, **k: reg["avisar"].append((vid, llamar_tambien)),
     )
     original = deriva.simular
 
@@ -297,12 +304,14 @@ def test_toda_transicion_escribe_evento(viaje_id, reloj_falso, llamadas):
 
 def test_accion_que_falla_no_rompe_la_maquina(viaje_id, reloj_falso, llamadas, monkeypatch):
     def falla(*a, **k):
-        raise RuntimeError("Twilio caído")
+        raise RuntimeError("ElevenLabs caído")
 
     monkeypatch.setattr(notificaciones, "llamar", falla)
     llevar_a(viaje_id, reloj_falso, Estado.LLAMANDO)
     assert estado(viaje_id) == Estado.LLAMANDO
-    assert len(eventos(viaje_id, "error_accion")) == 1
+    (ev,) = eventos(viaje_id, "error_externo")
+    assert ev.detalle_json["servicio"] == "elevenlabs" and "ElevenLabs caído" in ev.detalle_json["error"]
+    assert ev.detalle_json["accion"] == "llamar"
 
 
 def test_simular_silencio_dispara_atrasado_en_el_proximo_tick(viaje_id, reloj_falso, llamadas):

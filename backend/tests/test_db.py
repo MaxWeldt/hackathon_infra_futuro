@@ -22,7 +22,7 @@ def test_viajes_devuelve_2(client):
     v = viajes[0]
     assert v["estado"] == "EN_MAR"
     assert v["embarcacion"]["nombre"] and v["pescador"]["telefono_e164"].startswith("+569")
-    assert -37 < v["ultima_lat"] < -36 and v["ultima_lon"] < -73.15  # en el mar, al oeste de la costa
+    assert -30.3 < v["ultima_lat"] < -30.0 and v["ultima_lon"] < -71.6  # en el mar, al oeste de Tongoy
 
 
 def test_detalle_con_eventos_ordenados(client):
