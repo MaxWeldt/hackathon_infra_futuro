@@ -43,6 +43,10 @@ VELUM_BASE_URL = os.getenv("VELUM_BASE_URL", "")
 LLM_MODEL = os.getenv("LLM_MODEL", "")
 LLM_TIMEOUT_S = 8
 
+# Caleta principal (por nombre, como en el seed): ahí se inscriben los pescadores nuevos y es el origen
+# por defecto del parser cuando el pescador no tiene caleta.
+CALETA_PRINCIPAL = os.getenv("CALETA_PRINCIPAL", "Caleta Tongoy")
+
 # Zona horaria para interpretar horas dichas por el pescador ("vuelvo a las 6")
 ZONA_HORARIA = os.getenv("ZONA_HORARIA", "America/Santiago")
 

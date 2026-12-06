@@ -127,8 +127,8 @@ def _pescador_por_telefono(s: Session, tel: str) -> Pescador | None:
     p = s.exec(select(Pescador).where(Pescador.telefono_e164 == tel)).first()
     if p is not None or not config.DEMO_MODE:
         return p
-    # DEMO_MODE: un número desconocido se registra solo en la primera caleta (para probar con cualquier celular)
-    caleta = s.exec(select(Caleta)).first()
+    # DEMO_MODE: un número desconocido se registra solo en la caleta principal (para probar con cualquier celular)
+    caleta = caleta_principal(s)
     if caleta is None:
         return None
     p = Pescador(nombre=f"Pescador {tel[-4:]}", telefono_e164=tel, caleta_id=caleta.id, contactos_emergencia=[])
@@ -137,6 +137,12 @@ def _pescador_por_telefono(s: Session, tel: str) -> Pescador | None:
     s.refresh(p)
     print(f"[WA] DEMO_MODE: pescador nuevo registrado {tel}")
     return p
+
+
+def caleta_principal(s: Session) -> Caleta | None:
+    """config.CALETA_PRINCIPAL (Tongoy); si no existe en la DB, la primera."""
+    return (s.exec(select(Caleta).where(Caleta.nombre == config.CALETA_PRINCIPAL)).first()
+            or s.exec(select(Caleta).order_by(Caleta.id)).first())
 
 
 def _viaje_activo(s: Session, pescador_id: int) -> Viaje | None:

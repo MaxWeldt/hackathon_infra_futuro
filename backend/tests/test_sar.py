@@ -26,10 +26,10 @@ def ctx(monkeypatch):
     monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "+56900000001")  # el pescador
     db.usar_engine("sqlite://")
     seed(reset=True)
-    # Juan Pérez (Tumbes), embarcación "Don Lucho"; sale a las 08:00, vuelve a las 18:00
-    v = viajes.crear_viaje(1, 1, 4, "12 millas al oeste", -36.64, -73.34, eta_ts=T0.replace(hour=18), caleta_id=1)
+    # Juan Pérez (Tongoy), embarcación "Don Lucho"; sale a las 08:00, vuelve a las 18:00
+    v = viajes.crear_viaje(1, 1, 4, "12 millas al oeste", -30.26, -71.72, eta_ts=T0.replace(hour=18), caleta_id=1)
     reloj_t["t"] = T0 + timedelta(hours=2)
-    viajes.registrar_checkin(v.id, lat=-36.65, lon=-73.36, texto="todo bien")
+    viajes.registrar_checkin(v.id, lat=-30.27, lon=-71.74, texto="todo bien")
     reloj_t["t"] = T0 + timedelta(hours=4)
     viajes.marcar_emergencia(v.id, "nos volcamos")  # → ALERTA_CALETA con deriva
     return v.id, reg, reloj_t
@@ -38,12 +38,12 @@ def ctx(monkeypatch):
 def test_paquete_sar_completo(ctx):
     vid, _, _ = ctx
     p = TestClient(app).get(f"/api/viajes/{vid}/sar").json()
-    assert p["embarcacion"] == {"nombre": "Don Lucho", "matricula": "TAL-1234", "eslora_m": 9.5, "color": "azul"}
+    assert p["embarcacion"] == {"nombre": "Don Lucho", "matricula": "COQ-1234", "eslora_m": 9.5, "color": "azul"}
     assert p["tripulantes"] == 4 and p["patron"]["nombre"] == "Juan Pérez"
-    assert p["caleta"]["nombre"] == "Caleta Tumbes" and p["caleta"]["capitania"] == "Talcahuano"
+    assert p["caleta"]["nombre"] == "Caleta Tongoy" and p["caleta"]["capitania"] == "Coquimbo"
     # horas en hora de Chile
     assert p["zarpe"] == "2026-12-05T08:00-03:00" and p["eta"] == "2026-12-05T18:00-03:00"
-    assert p["ultima_posicion"] == {"lat": -36.65, "lon": -73.36, "ts": "2026-12-05T10:00-03:00", "fuente": "informada"}
+    assert p["ultima_posicion"] == {"lat": -30.27, "lon": -71.74, "ts": "2026-12-05T10:00-03:00", "fuente": "informada"}
     assert p["zona_declarada"]["descripcion"] == "12 millas al oeste"
     assert [c["ts"] for c in p["checkins"]] == ["2026-12-05T10:00-03:00"]
     assert p["riesgo"].keys() == {"semaforo", "razon"}
@@ -57,10 +57,10 @@ def test_texto_para_leer_por_telefono(ctx):
     vid, _, _ = ctx
     t = TestClient(app).get(f"/api/viajes/{vid}/sar").json()["texto"]
     for esperado in [
-        "PAQUETE SAR", "«Don Lucho»", "matrícula TAL-1234", "eslora 9,5 metros", "A bordo: 4 personas",
-        "Zarpó de Caleta Tumbes (Capitanía de Talcahuano) a las 08:00 del sábado 05/12",
+        "PAQUETE SAR", "«Don Lucho»", "matrícula COQ-1234", "eslora 9,5 metros", "A bordo: 4 personas",
+        "Zarpó de Caleta Tongoy (Capitanía de Coquimbo) a las 08:00 del sábado 05/12",
         "Regreso estimado: las 18:00 del sábado 05/12",
-        "Última posición: 36° 39,0' S, 73° 21,6' O, a las 10:00",
+        "Última posición: 30° 16,2' S, 71° 44,4' O, a las 10:00",
         "Check-ins: 10:00", "Zona de búsqueda estimada por deriva: a 1 hora", "María Pérez (esposa)",
         "hora de Chile",
     ]:

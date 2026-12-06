@@ -170,6 +170,12 @@ def caletas_db() -> list[dict]:
         return []
 
 
+def caleta_por_defecto(caletas: list[dict]) -> dict:
+    """config.CALETA_PRINCIPAL (Tongoy) entre las conocidas; si no está, la primera; {} si no hay ninguna."""
+    clave = _clave_caleta(config.CALETA_PRINCIPAL)
+    return next((c for c in caletas if _clave_caleta(c["nombre"]) == clave), caletas[0] if caletas else {})
+
+
 # ============================================================ regex (fallback)
 NUMEROS = {
     "un": 1, "una": 1, "uno": 1, "dos": 2, "tres": 3, "cuatro": 4, "cinco": 5, "seis": 6,
@@ -441,8 +447,9 @@ def parsear(texto: str, caleta: dict, caletas: list[dict] | None = None) -> dict
     caleta  = caleta del pescador {"id"?, "nombre", "lat", "lon"} (origen por defecto).
     caletas = caletas conocidas para detectar origen/destino por nombre (None → se leen de la DB).
     """
-    origen, destino = origen_y_destino(texto or "", caletas if caletas is not None else caletas_db())
-    base = origen or caleta  # millas y rumbo se miden desde la caleta de origen
+    conocidas = caletas if caletas is not None else caletas_db()
+    origen, destino = origen_y_destino(texto or "", conocidas)
+    base = origen or caleta or caleta_por_defecto(conocidas)  # millas y rumbo se miden desde la caleta de origen
     if destino is not None and destino["nombre"] == base.get("nombre"):
         destino = None  # "vuelvo a Tumbes" siendo de Tumbes no es un destino
     rx = parsear_regex(texto or "")

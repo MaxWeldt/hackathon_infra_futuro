@@ -15,7 +15,7 @@ from backend.servicios.parser_llm import desplazar, parsear
 from backend.webhooks import whatsapp
 
 CALETAS = [{"id": i + 1, **c} for i, c in enumerate(CALETAS_SEED)]  # mismos ids que el seed
-CALETA = CALETAS[0]  # Tumbes: caleta del pescador
+CALETA = next(c for c in CALETAS if c["nombre"] == "Caleta Tumbes")  # caleta del pescador en estos tests
 MANANA_8AM = datetime(2026, 12, 5, 8, 0, tzinfo=parser_llm.zona_horaria())
 
 

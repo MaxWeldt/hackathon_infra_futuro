@@ -63,7 +63,7 @@ def test_telefonos_permitidos_desde_env(monkeypatch):
 
 
 def test_seed_pescador_de_la_demo_en_vivo():
-    """Celular real de la demo: caleta Tumbes, bote "Doña Rosa", esposa como contacto, sin viaje sembrado."""
+    """Celular real de la demo: caleta Tongoy, bote "Doña Rosa", esposa como contacto, sin viaje sembrado."""
     from sqlmodel import Session, select
 
     from backend.models import Caleta, Embarcacion, Pescador, Viaje
@@ -73,7 +73,7 @@ def test_seed_pescador_de_la_demo_en_vivo():
     seed(reset=True)
     with Session(db.engine) as s:
         p = s.exec(select(Pescador).where(Pescador.telefono_e164 == "+56942165088")).one()
-        assert s.get(Caleta, p.caleta_id).nombre == "Caleta Tumbes"
+        assert s.get(Caleta, p.caleta_id).nombre == "Caleta Tongoy"
         (emb,) = s.exec(select(Embarcacion).where(Embarcacion.armador_id == p.id)).all()
         assert emb.nombre == "Doña Rosa"
         assert p.contactos_emergencia == [{"nombre": "Rosa Contreras", "telefono": "+56991280178", "relacion": "esposa"}]

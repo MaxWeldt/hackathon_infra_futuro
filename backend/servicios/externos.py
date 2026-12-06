@@ -85,13 +85,32 @@ def registrar(e: Exception | dict, viaje_id: int | None = None, s=None, servicio
     return det
 
 
+# Si Open-Meteo Marine no trae oleaje en el punto (celda de costa → nulls), se consulta mar adentro
+# (al oeste: en Chile el mar abierto siempre queda al oeste). Millas náuticas extra, en orden.
+MAR_ADENTRO_MN = (3, 6)
+
+
+def _sin_oleaje(r: dict) -> bool:
+    return r.get("fuente") == "api" and r.get("max_ola_m") is None
+
+
 def evaluar_riesgo(lat: float, lon: float, desde, hasta) -> tuple[dict, dict | None]:
     """riesgo.evaluar (Rafa) con 5 s de tope. Si Open-Meteo falla o tarda → fixtures de backend/fixtures/
-    y fuente="fixture". Devuelve (riesgo, detalle_del_error | None) para registrarlo cuando exista el viaje."""
+    y fuente="fixture". Si responde pero sin oleaje en ese punto (nulls), reintenta más mar adentro y deja
+    el punto usado en r["punto_consulta"]. Devuelve (riesgo, detalle_del_error | None)."""
     from backend.servicios import riesgo
+    from backend.servicios.parser_llm import desplazar
 
     try:
         r = llamar(OPEN_METEO, "riesgo", riesgo.evaluar, lat, lon, desde, hasta)
+        for extra in MAR_ADENTRO_MN:
+            if not _sin_oleaje(r):
+                break
+            lat2, lon2 = desplazar(lat, lon, extra, "O")
+            print(f"[riesgo] Open-Meteo sin oleaje en ({lat:.4f},{lon:.4f}); consulto {extra} mn más al oeste")
+            r2 = llamar(OPEN_METEO, "riesgo", riesgo.evaluar, lat2, lon2, desde, hasta)
+            if r2.get("fuente") == "api":
+                r = {**r2, "punto_consulta": {"lat": lat2, "lon": lon2, "mar_adentro_mn": extra}}
         if r.get("fuente") != "fixture":
             return r, None
         error = {"servicio": OPEN_METEO, "operacion": "riesgo", "error": "Open-Meteo falló: se usó el fixture"}
