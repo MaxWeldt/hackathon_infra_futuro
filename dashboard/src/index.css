@@ -23,13 +23,15 @@ button { font: inherit; }
 
 .app { display: flex; flex-direction: column; height: 100%; }
 header { display: flex; align-items: center; gap: 24px; padding: 10px 20px; background: var(--superficie); border-bottom: 1px solid var(--borde); }
-.marca { font-size: 32px; font-weight: 800; color: var(--marca); }
-.reloj { font-size: 48px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.marca { font-size: 28px; font-weight: 800; color: var(--marca); white-space: nowrap; }
+.marca span { color: var(--texto-suave); font-weight: 500; font-size: 20px; }
+.reloj { margin-left: auto; font-size: 32px; font-weight: 700; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: 8px; }
+.reloj small { font-size: 14px; font-weight: 500; color: var(--texto-suave); }
 .conteo { display: flex; flex-wrap: wrap; gap: 10px; }
-.chip { border: 2px solid; border-radius: 999px; padding: 4px 14px; font-size: 18px; }
-.chip b { font-size: 24px; }
-.aviso { margin-left: auto; background: #7c2d12; padding: 4px 10px; border-radius: 6px; font-size: 14px; }
-.aviso + .aviso { margin-left: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; padding: 4px 14px; font-size: 16px; font-weight: 600; }
+.chip i { width: 10px; height: 10px; border-radius: 50%; }
+.chip b { font-size: 20px; }
+.aviso { background: #7c2d12; padding: 4px 10px; border-radius: 6px; font-size: 14px; }
 
 main { flex: 1; display: flex; min-height: 0; }
 .mapa { flex: 1; background: var(--fondo); }

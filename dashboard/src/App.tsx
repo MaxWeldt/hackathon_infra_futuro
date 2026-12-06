@@ -19,6 +19,8 @@ const ESTILO: Record<Estado, { color: string; clase?: string; label: string }> =
   REGRESADO: { color: C.gris, label: 'Regresó' },
 }
 const SEMAFORO = { verde: C.verde, amarillo: C.amarillo, rojo: C.rojo }
+// ponytail: un solo sindicato en la demo; con varias caletas vendría del backend (Caleta.nombre)
+const SINDICATO = 'Sindicato Tumbes'
 const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALERTA_SAR'
 const nombre = (v: Viaje) => v.embarcacion?.nombre ?? `Viaje ${v.id}`
 
@@ -94,17 +96,17 @@ export default function App() {
   return (
     <div className="app">
       <header>
-        <div className="marca">Pirigüín</div>
-        <div className="reloj">{reloj ? api.hora(reloj.ahora, true) : '--:--:--'}</div>
+        <div className="marca">Pirigüín <span>· {SINDICATO}</span></div>
         <div className="conteo">
           {conteo.map(([s, n]) => (
-            <span key={s} className="chip" style={{ borderColor: ESTILO[s].color }}>
-              <b style={{ color: ESTILO[s].color }}>{n}</b> {s.replace('_', ' ')}
+            <span key={s} className="chip" style={{ color: ESTILO[s].color, background: `color-mix(in srgb, ${ESTILO[s].color} 16%, transparent)` }}>
+              <i style={{ background: ESTILO[s].color }} /> <b>{n}</b> {ESTILO[s].label}
             </span>
           ))}
         </div>
         {api.USE_MOCK && <span className="aviso">MOCK</span>}
         {offline && <span className="aviso">sin conexión</span>}
+        <div className="reloj">{reloj ? api.hora(reloj.ahora) : '--:--'}<small>hora simulada</small></div>
       </header>
 
       {alertas.map((v) => (
