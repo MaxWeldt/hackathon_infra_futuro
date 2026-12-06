@@ -4,7 +4,8 @@
 Cada check: {"check", "estado": ✅|❌|⚠️, "ok", "bloqueante", "detalle"}.
 - ❌ en un check bloqueante → "listo": false (la demo va a fallar).
 - ⚠️ = funciona, pero en modo degradado (simulado, fixture, regex...).
-Los checks de red (Open-Meteo y PUBLIC_BASE_URL) corren en paralelo, con 5 s de timeout cada uno.
+Los checks de red (Open-Meteo, PUBLIC_BASE_URL y ElevenLabs, este último solo GET) corren en paralelo,
+con 5 s de timeout por pedido.
 """
 import os
 import time
@@ -103,17 +104,76 @@ def check_twilio() -> dict:
                   bloqueante=config.WHATSAPP_REAL)
 
 
+ELEVENLABS_API = "https://api.elevenlabs.io"
+
+
 def check_elevenlabs() -> dict:
+    """Credenciales presentes y, en modo lectura (solo GET), que funcionen: permiso de convai en la clave,
+    phone number existente (Twilio, outbound, con agente asignado) y los dos agentes."""
     faltan = _faltan(
         ("ELEVENLABS_API_KEY", config.ELEVENLABS_API_KEY),
         ("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID),
         ("ELEVENLABS_PHONE_NUMBER_ID", config.ELEVENLABS_PHONE_NUMBER_ID),
         ("ELEVENLABS_FAMILY_AGENT_ID", os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")),
     )
-    if not faltan:
-        return _check("Credenciales ElevenLabs", OK, "API key, agente pescador, agente familia y phone id presentes")
-    return _check("Credenciales ElevenLabs", FALLA if config.LLAMADAS_REALES else AVISO, "Faltan: " + ", ".join(faltan),
-                  bloqueante=config.LLAMADAS_REALES)
+    nombre = "Credenciales ElevenLabs"
+    if faltan:
+        return _check(nombre, FALLA if config.LLAMADAS_REALES else AVISO, "Faltan: " + ", ".join(faltan),
+                      bloqueante=config.LLAMADAS_REALES)
+    problemas, info = _validar_elevenlabs()
+    if problemas:
+        return _check(nombre, FALLA if config.LLAMADAS_REALES else AVISO, " · ".join(problemas)[:400],
+                      bloqueante=config.LLAMADAS_REALES)
+    return _check(nombre, OK, info)
+
+
+def _validar_elevenlabs() -> tuple[list[str], str]:
+    """Solo GET (no llama a nadie). Devuelve (problemas, resumen)."""
+    h = {"xi-api-key": config.ELEVENLABS_API_KEY}
+    familia = os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")
+
+    def get(ruta):
+        r = _http_get(f"{ELEVENLABS_API}{ruta}", headers=h)
+        try:
+            cuerpo = r.json()
+        except Exception:  # noqa: BLE001
+            cuerpo = {}
+        return r.status_code, cuerpo
+
+    def motivo(cuerpo) -> str:
+        d = cuerpo.get("detail") if isinstance(cuerpo, dict) else None
+        return (d.get("message") if isinstance(d, dict) else str(d or cuerpo))[:160]
+
+    try:
+        status, numeros = get("/v1/convai/phone-numbers")
+        if status != 200:
+            return [f"La clave no puede leer los agentes de voz (HTTP {status}: {motivo(numeros)})"], ""
+        lista = numeros if isinstance(numeros, list) else numeros.get("phone_numbers", [])
+        numero = next((n for n in lista if n.get("phone_number_id") == config.ELEVENLABS_PHONE_NUMBER_ID), None)
+        problemas = []
+        if numero is None:
+            problemas.append(f"ELEVENLABS_PHONE_NUMBER_ID no existe en la cuenta ({len(lista)} números)")
+        else:
+            if (numero.get("provider") or "").lower() != "twilio":
+                problemas.append(f"El número es '{numero.get('provider')}', no Twilio (la llamada usa /twilio/outbound-call)")
+            if numero.get("supports_outbound") is False:
+                problemas.append("El número no admite llamadas salientes")
+            if not numero.get("assigned_agent"):
+                problemas.append("El número no tiene agente asignado")
+        nombres = {}
+        for var, agente in (("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID), ("ELEVENLABS_FAMILY_AGENT_ID", familia)):
+            st, a = get(f"/v1/convai/agents/{agente}")
+            if st == 200:
+                nombres[var] = a.get("name") or agente
+            else:
+                problemas.append(f"{var} no existe o no se puede leer (HTTP {st}: {motivo(a)})")
+    except Exception as e:  # noqa: BLE001
+        return [f"ElevenLabs no responde: {e!r}"[:200]], ""
+    asignado = (numero or {}).get("assigned_agent") or {}
+    info = (f"Número {numero.get('phone_number')} ({numero.get('provider')}, outbound) con agente "
+            f"'{asignado.get('agent_name') or asignado.get('agent_id')}' · pescador '{nombres.get('ELEVENLABS_AGENT_ID')}'"
+            f" · familia '{nombres.get('ELEVENLABS_FAMILY_AGENT_ID')}'") if numero else ""
+    return problemas, info
 
 
 def check_velum() -> dict:
@@ -196,11 +256,12 @@ def check_errores_externos() -> dict:
 
 # ------------------------------------------------------------------ resultado
 def preflight() -> dict:
-    with ThreadPoolExecutor(max_workers=2) as pool:  # los dos checks de red en paralelo
-        red = {"open_meteo": pool.submit(check_open_meteo), "public_url": pool.submit(check_public_url)}
+    with ThreadPoolExecutor(max_workers=3) as pool:  # los checks de red en paralelo
+        red = {"open_meteo": pool.submit(check_open_meteo), "public_url": pool.submit(check_public_url),
+               "elevenlabs": pool.submit(check_elevenlabs)}
         checks = [
             check_db(), check_scheduler(), check_reloj(), check_whatsapp(), check_llamadas(),
-            check_twilio(), check_elevenlabs(), check_velum(),
+            check_twilio(), red["elevenlabs"].result(), check_velum(),
             red["open_meteo"].result(), red["public_url"].result(),
             check_cuota(), check_sindicato(), check_dashboard(), check_errores_externos(),
         ]

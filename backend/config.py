@@ -61,11 +61,15 @@ OLA_AMARILLO_M = 2.0
 RAFAGA_AMARILLO_KN = 20
 
 def normalizar_telefono(tel: str | None) -> str:
-    """'whatsapp:+56 9 1234 5678' → '+56912345678' (E.164, sin prefijo ni espacios)."""
+    """Siempre E.164 con "+": 'whatsapp:+56 9 1234 5678', 'whatsapp: 56912345678', ' 56912345678' → '+56912345678'.
+
+    Un "+" perdido es común: en un formulario sin codificar (curl -d "From=whatsapp:+569...") el "+" llega
+    como espacio. Sin dígitos → "" (teléfono vacío)."""
     t = (tel or "").strip()
     if t.lower().startswith("whatsapp:"):
         t = t[len("whatsapp:"):]
-    return "".join(c for c in t if c.isdigit() or c == "+")
+    digitos = "".join(c for c in t if c.isdigit())
+    return f"+{digitos}" if digitos else ""
 
 
 # Lista blanca: fuera de ella no se envía nada (E.164). En .env: TELEFONOS_PERMITIDOS=+569...,+569...

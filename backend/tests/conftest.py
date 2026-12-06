@@ -42,6 +42,7 @@ def _config_segura(tmp_path, monkeypatch):
     monkeypatch.setattr(config, "WHATSAPP_DESTINO_DEMO", "")
     monkeypatch.setattr(config, "NOTA_DE_VOZ", False)
     monkeypatch.setattr(config, "VELUM_API_KEY", "")
+    monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "")  # el preflight no consulta ElevenLabs de verdad
     monkeypatch.setattr(config, "TELEFONO_SINDICATO", "")
     monkeypatch.setattr(config, "SCHEDULER_ACTIVO", False)
     from backend.servicios import externos
