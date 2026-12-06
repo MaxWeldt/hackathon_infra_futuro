@@ -102,9 +102,18 @@ Fuentes:
 ### Nice to have (solo si el MVP está listo)
 - Aviso proactivo de empeoramiento del pronóstico durante la salida.
 - Estado oficial de puertos (cierres de Capitanía) vía Firecrawl.
-- Avisar a "botes cercanos" (otros usuarios en el mar cerca de la última posición).
+- Al escalar a ALERTA_SAR, llamar a patrones de viajes EN_MAR con posición informada hace ≤30 min y a <1 milla
+  náutica. No se contactan posiciones fantasma ni embarcaciones con ubicación antigua.
 - Paquete SAR en PDF.
 - Múltiples caletas o multi-tenant.
+
+La llamada de apoyo usa el agente ElevenLabs `ELEVENLABS_ASSISTANCE_AGENT_ID` y la herramienta compartida
+`resultado_llamada`. Su guion identifica la embarcación en alerta, pregunta si pueden ayudar, aclara que pueden
+negarse y que no deben exponerse a condiciones inseguras. En piloto, las llamadas están desactivadas por defecto:
+solo activarlas con `PILOTO_LLAMAR_EMBARCACIONES_CERCANAS=true` y números autorizados en `TELEFONOS_PERMITIDOS`.
+Guion sugerido: «Hola, {{nombre}}. La embarcación {{embarcacion_alerta}}, de {{pescador_alerta}}, está en alerta
+en {{zona}}, a {{distancia_mn}} millas náuticas de ustedes. ¿Están en condiciones seguras de acercarse a ayudar?
+Pueden decir que no; no salgan ni se expongan si las condiciones no son seguras».
 
 ### Fuera de alcance (decirlo en el pitch como "próximos pasos")
 - Integración con radio VHF, AIS o dispositivos satelitales.

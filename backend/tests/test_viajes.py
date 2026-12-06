@@ -241,6 +241,60 @@ def test_llamando_10_min_sin_resultado_pasa_a_alerta(viaje_id, reloj_falso, llam
     assert get(viaje_id).deriva_json
 
 
+def test_alerta_sar_llama_solo_a_embarcacion_cercana_con_posicion_reciente(
+    viaje_id, reloj_falso, llamadas, monkeypatch
+):
+    telefonos = ["+56900000001", "+56900000002", "+56900000003", "+56900000004"]
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", telefonos)
+    monkeypatch.setattr(config, "NUMEROS_PERMITIDOS", set(telefonos))
+    viajes.registrar_checkin(viaje_id, lat=-30.2572, lon=-71.7240, texto="ubicación")
+    cerca = viajes.crear_viaje(2, 2, 2, "cerca", -30.2572, -71.7240, eta_ts=T0 + timedelta(hours=5))
+    viajes.registrar_checkin(cerca.id, lat=-30.2572, lon=-71.7245, texto="ubicación")
+    lejos = viajes.crear_viaje(3, 3, 2, "lejos", -30.2572, -71.7240, eta_ts=T0 + timedelta(hours=5))
+    viajes.registrar_checkin(lejos.id, lat=-30.2572, lon=-71.8000, texto="ubicación")
+    antiguo = viajes.crear_viaje(4, 4, 2, "antiguo", -30.2572, -71.7240, eta_ts=T0 + timedelta(hours=5))
+    viajes.registrar_checkin(antiguo.id, lat=-30.2572, lon=-71.7242, texto="ubicación")
+    with Session(db.engine) as s:
+        stale = s.get(Viaje, antiguo.id)
+        stale.ultima_pos_ts = T0 - timedelta(minutes=31)
+        s.add(stale)
+        s.commit()
+        destino = s.get(Viaje, viaje_id)
+        viajes.transicionar(destino, Estado.ALERTA_SAR, "prueba", s)
+
+    asistencia = [(to, variables) for to, modo, variables in llamadas["llamar"] if modo == "asistencia"]
+    assert len(asistencia) == 1
+    assert asistencia[0][0] == "+56900000002"
+    assert asistencia[0][1]["embarcacion_alerta"] == "Don Lucho"
+    assert asistencia[0][1]["distancia_mn"] != "desconocida"
+    apoyo, = eventos(viaje_id, "apoyo_embarcaciones")
+    assert apoyo.detalle_json["llamadas"][0]["viaje_id"] == cerca.id
+    assert apoyo.detalle_json["llamadas"][0]["distancia_mn"] < 1
+
+
+def test_alerta_sar_no_llama_si_posicion_del_alertado_es_antigua(viaje_id, reloj_falso, llamadas):
+    with Session(db.engine) as s:
+        target = s.get(Viaje, viaje_id)
+        target.ultima_lat, target.ultima_lon = -30.2572, -71.7240
+        target.ultima_pos_ts = T0 - timedelta(minutes=31)
+        s.add(target)
+        s.commit()
+        viajes.transicionar(target, Estado.ALERTA_SAR, "prueba", s)
+
+    assert not [c for c in llamadas["llamar"] if c[1] == "asistencia"]
+    apoyo, = eventos(viaje_id, "apoyo_embarcaciones")
+    assert "más de 30 minutos" in apoyo.detalle_json["motivo"]
+
+
+def test_respuesta_de_llamada_de_apoyo_no_resuelve_la_alerta(viaje_id, reloj_falso, llamadas):
+    with Session(db.engine) as s:
+        target = s.get(Viaje, viaje_id)
+        viajes.transicionar(target, Estado.ALERTA_SAR, "prueba", s)
+
+    viajes.registrar_resultado_llamada(viaje_id, True, "ok", "puede ayudar", modo="asistencia")
+    assert estado(viaje_id) == Estado.ALERTA_SAR
+
+
 # ------------------------------------------------------------------ fila 6: ALERTA_CALETA → ALERTA_SAR
 def test_alerta_caleta_30_min_pasa_a_sar(viaje_id, reloj_falso, llamadas):
     llevar_a(viaje_id, reloj_falso, Estado.ALERTA_CALETA)

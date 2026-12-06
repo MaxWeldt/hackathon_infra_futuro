@@ -201,12 +201,13 @@ ELEVENLABS_API = "https://api.elevenlabs.io"
 
 def check_elevenlabs() -> dict:
     """Credenciales presentes y, en modo lectura (solo GET), que funcionen: permiso de convai en la clave,
-    phone number existente (Twilio, outbound, con agente asignado) y los dos agentes."""
+    phone number existente (Twilio, outbound, con agente asignado) y los agentes configurados."""
     faltan = _faltan(
         ("ELEVENLABS_API_KEY", config.ELEVENLABS_API_KEY),
         ("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID),
         ("ELEVENLABS_PHONE_NUMBER_ID", config.ELEVENLABS_PHONE_NUMBER_ID),
         ("ELEVENLABS_FAMILY_AGENT_ID", os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")),
+        ("ELEVENLABS_ASSISTANCE_AGENT_ID", config.ELEVENLABS_ASSISTANCE_AGENT_ID),
     )
     nombre = "Credenciales ElevenLabs"
     if faltan:
@@ -253,7 +254,12 @@ def _validar_elevenlabs() -> tuple[list[str], str]:
             if not numero.get("assigned_agent"):
                 problemas.append("El número no tiene agente asignado")
         nombres = {}
-        for var, agente in (("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID), ("ELEVENLABS_FAMILY_AGENT_ID", familia)):
+        agentes_configurados = [
+            ("ELEVENLABS_AGENT_ID", config.ELEVENLABS_AGENT_ID),
+            ("ELEVENLABS_FAMILY_AGENT_ID", familia),
+            ("ELEVENLABS_ASSISTANCE_AGENT_ID", config.ELEVENLABS_ASSISTANCE_AGENT_ID),
+        ]
+        for var, agente in agentes_configurados:
             st, a = get(f"/v1/convai/agents/{agente}")
             if st == 200:
                 nombres[var] = a.get("name") or agente
@@ -264,7 +270,8 @@ def _validar_elevenlabs() -> tuple[list[str], str]:
     asignado = (numero or {}).get("assigned_agent") or {}
     info = (f"Número {numero.get('phone_number')} ({numero.get('provider')}, outbound) con agente "
             f"'{asignado.get('agent_name') or asignado.get('agent_id')}' · pescador '{nombres.get('ELEVENLABS_AGENT_ID')}'"
-            f" · familia '{nombres.get('ELEVENLABS_FAMILY_AGENT_ID')}'") if numero else ""
+            f" · familia '{nombres.get('ELEVENLABS_FAMILY_AGENT_ID')}'"
+            f" · asistencia '{nombres.get('ELEVENLABS_ASSISTANCE_AGENT_ID')}'") if numero else ""
     return problemas, info
 
 

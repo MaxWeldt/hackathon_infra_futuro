@@ -47,6 +47,7 @@ ELEVENLABS_API_KEY = os.getenv("ELEVENLABS_API_KEY", "")
 ELEVENLABS_AGENT_ID = os.getenv("ELEVENLABS_AGENT_ID", "")
 ELEVENLABS_PHONE_NUMBER_ID = os.getenv("ELEVENLABS_PHONE_NUMBER_ID", "")
 ELEVENLABS_VOICE_ID = os.getenv("ELEVENLABS_VOICE_ID", "")
+ELEVENLABS_ASSISTANCE_AGENT_ID = os.getenv("ELEVENLABS_ASSISTANCE_AGENT_ID", "")
 
 VELUM_API_KEY = os.getenv("VELUM_API_KEY", "")
 VELUM_BASE_URL = os.getenv("VELUM_BASE_URL", "")
@@ -126,6 +127,9 @@ PILOTO_CONTACTOS: list[str] = [
     n for n in (normalizar_telefono(x) for x in os.getenv("PILOTO_CONTACTOS", "").split(",")) if n
 ]
 PILOTO_LLAMAR_PESCADOR = os.getenv("PILOTO_LLAMAR_PESCADOR", "true").strip().lower() == "true"
+PILOTO_LLAMAR_EMBARCACIONES_CERCANAS = (
+    os.getenv("PILOTO_LLAMAR_EMBARCACIONES_CERCANAS", "false").strip().lower() == "true"
+)
 if MODO_PILOTO:
     DEMO_SPEED = 1.0  # reloj real (hora de Chile)
     INTERVALO_CHECKIN_MIN_DEFAULT = 120  # minutos reales

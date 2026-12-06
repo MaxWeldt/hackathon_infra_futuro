@@ -92,13 +92,14 @@ def test_cuota_agotada_bloquea(pf, monkeypatch):
 
 
 # ------------------------------------------------------------------ ElevenLabs (solo GET)
-NUM_ID, AG_P, AG_F = "phnum_1", "agent_p", "agent_f"
+NUM_ID, AG_P, AG_F, AG_A = "phnum_1", "agent_p", "agent_f", "agent_a"
 
 
-def _eleven(monkeypatch, numeros=None, status_numeros=200, agentes=(AG_P, AG_F)):
+def _eleven(monkeypatch, numeros=None, status_numeros=200, agentes=(AG_P, AG_F, AG_A)):
     monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "sk_test")
     monkeypatch.setattr(config, "ELEVENLABS_AGENT_ID", AG_P)
     monkeypatch.setattr(config, "ELEVENLABS_PHONE_NUMBER_ID", NUM_ID)
+    monkeypatch.setattr(config, "ELEVENLABS_ASSISTANCE_AGENT_ID", AG_A)
     monkeypatch.setenv("ELEVENLABS_FAMILY_AGENT_ID", AG_F)
     if numeros is None:
         numeros = [{"phone_number_id": NUM_ID, "phone_number": "+15550001", "provider": "twilio",
@@ -123,7 +124,7 @@ def test_elevenlabs_ok(pf, monkeypatch):
     c = preflight.check_elevenlabs()
     assert c["estado"] == "✅", c["detalle"]
     assert "+15550001" in c["detalle"] and "twilio" in c["detalle"] and "Pescador" in c["detalle"]
-    assert all(k == "sk_test" for _, k in vistos) and len(vistos) == 3  # solo GET: números + 2 agentes
+    assert all(k == "sk_test" for _, k in vistos) and len(vistos) == 4  # solo GET: número + 3 agentes
 
 
 def test_elevenlabs_sin_permiso_convai_bloquea_con_llamadas_reales(pf, monkeypatch):
@@ -136,13 +137,13 @@ def test_elevenlabs_sin_permiso_convai_bloquea_con_llamadas_reales(pf, monkeypat
 
 
 @pytest.mark.parametrize("numeros, agentes, esperado", [
-    ([], (AG_P, AG_F), "PHONE_NUMBER_ID no existe"),
+    ([], (AG_P, AG_F, AG_A), "PHONE_NUMBER_ID no existe"),
     ([{"phone_number_id": NUM_ID, "provider": "sip_trunk", "supports_outbound": True,
-       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F), "no Twilio"),
+       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F, AG_A), "no Twilio"),
     ([{"phone_number_id": NUM_ID, "provider": "twilio", "supports_outbound": False,
-       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F), "salientes"),
-    ([{"phone_number_id": NUM_ID, "provider": "twilio", "assigned_agent": None}], (AG_P, AG_F), "no tiene agente asignado"),
-    (None, (AG_P,), "ELEVENLABS_FAMILY_AGENT_ID no existe"),
+       "assigned_agent": {"agent_id": AG_P}}], (AG_P, AG_F, AG_A), "salientes"),
+    ([{"phone_number_id": NUM_ID, "provider": "twilio", "assigned_agent": None}], (AG_P, AG_F, AG_A), "no tiene agente asignado"),
+    (None, (AG_P, AG_A), "ELEVENLABS_FAMILY_AGENT_ID no existe"),
 ])
 def test_elevenlabs_detecta_cada_problema(pf, monkeypatch, numeros, agentes, esperado):
     _eleven(monkeypatch, numeros=numeros, agentes=agentes)

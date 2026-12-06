@@ -8,10 +8,11 @@ así una transición nunca se dispara dos veces.
 """
 import json
 import logging
+import math
 import threading
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlmodel import Session, func, select
 
@@ -25,6 +26,9 @@ LOCK = threading.RLock()
 
 ESTADOS_ALERTA = (Estado.ALERTA_CALETA, Estado.ALERTA_SAR)
 ESTADOS_RESOLUBLES = (Estado.ATRASADO, Estado.LLAMANDO, *ESTADOS_ALERTA)  # el pescador confirma → EN_MAR
+RADIO_APOYO_MILLAS_NAUTICAS = 1.0
+ANTIGUEDAD_MAX_POSICION_APOYO = timedelta(minutes=30)
+RADIO_TIERRA_MILLAS_NAUTICAS = 3440.065
 
 # Los dos agentes de ElevenLabs comparten la tool "resultado_llamada"; ahora cada llamada lleva la variable
 # dinámica "modo" y la tool la devuelve. Antes, las llamadas del agente FAMILIA llevaban viaje_id + este offset:
@@ -169,6 +173,7 @@ def _acciones_al_entrar(s: Session, v: Viaje, estado: Estado) -> None:
             _errores_de_avisos(s, v, res, "alerta_sindicato")
             destino, via = "contactos (TELEFONO_SINDICATO no configurado)", "contactos"
         _evento(s, v.id, "paquete_sar", sar_url=sar_url, texto=texto, destino=destino, via=via)
+        _llamar_embarcaciones_cercanas(s, v)
 
     elif estado == Estado.REGRESADO and tel:
         texto = mensajes.bienvenida_regreso(v)
@@ -256,6 +261,93 @@ def _variables_llamada(s: Session, v: Viaje) -> dict:
         "sar_url": sar_url_de(v.id),
         "motivo": "emergencia" if _emergencia_en_curso(s, v) else "silencio",
     }
+
+
+def _distancia_millas_nauticas(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Distancia de gran círculo entre dos posiciones, en millas náuticas."""
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    dphi = phi2 - phi1
+    dlambda = math.radians(lon2 - lon1)
+    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    return 2 * RADIO_TIERRA_MILLAS_NAUTICAS * math.asin(math.sqrt(min(1.0, a)))
+
+
+def _llamar_embarcaciones_cercanas(s: Session, v: Viaje) -> None:
+    """En ALERTA_SAR avisa a patrones EN_MAR con posición reciente a menos de 1 milla náutica."""
+    ahora = reloj.ahora()
+    llamadas = []
+
+    def registrar(motivo: str) -> None:
+        _evento(s, v.id, "apoyo_embarcaciones", motivo=motivo, llamadas=llamadas)
+
+    lat_alerta, lon_alerta = v.ultima_lat, v.ultima_lon
+    ts_alerta = reloj.aware(v.ultima_pos_ts)
+    if lat_alerta is None or lon_alerta is None or ts_alerta is None:
+        registrar("sin posición informada de la embarcación en alerta")
+        return
+    edad_alerta = ahora - ts_alerta
+    if edad_alerta < timedelta(0) or edad_alerta > ANTIGUEDAD_MAX_POSICION_APOYO:
+        registrar("posición de la embarcación en alerta tiene más de 30 minutos")
+        return
+
+    pescador_alerta = s.get(Pescador, v.pescador_id)
+    embarcacion_alerta = s.get(Embarcacion, v.embarcacion_id)
+    telefono_alerta = config.normalizar_telefono(pescador_alerta.telefono_e164 if pescador_alerta else "")
+    candidatos = s.exec(
+        select(Viaje).where(
+            Viaje.id != v.id,
+            Viaje.estado == Estado.EN_MAR,
+            Viaje.fantasma.is_(False),
+            Viaje.ultima_lat.is_not(None),
+            Viaje.ultima_lon.is_not(None),
+            Viaje.ultima_pos_ts.is_not(None),
+        )
+    ).all()
+    vistos = set()
+    cercanos = []
+    for candidato in candidatos:
+        lat, lon = candidato.ultima_lat, candidato.ultima_lon
+        ts_posicion = reloj.aware(candidato.ultima_pos_ts)
+        if lat is None or lon is None or ts_posicion is None:
+            continue
+        edad = ahora - ts_posicion
+        if edad < timedelta(0) or edad > ANTIGUEDAD_MAX_POSICION_APOYO:
+            continue
+        distancia = _distancia_millas_nauticas(lat_alerta, lon_alerta, lat, lon)
+        pescador = s.get(Pescador, candidato.pescador_id)
+        telefono = config.normalizar_telefono(pescador.telefono_e164 if pescador else "")
+        if distancia >= RADIO_APOYO_MILLAS_NAUTICAS or not telefono or telefono == telefono_alerta or telefono in vistos:
+            continue
+        vistos.add(telefono)
+        cercanos.append((distancia, candidato, pescador, telefono))
+
+    cercanos.sort(key=lambda c: c[0])
+    for distancia, candidato, pescador, telefono in cercanos:
+        embarcacion = s.get(Embarcacion, candidato.embarcacion_id)
+        variables = {
+            **_variables_llamada(s, v),
+            "nombre": pescador.nombre,
+            "embarcacion": embarcacion.nombre if embarcacion else "su embarcación",
+            "contacto": pescador.nombre,
+            "relacion": "patrón de una embarcación cercana",
+            "motivo": "solicitud de apoyo",
+            "pescador_alerta": pescador_alerta.nombre if pescador_alerta else "un pescador",
+            "embarcacion_alerta": embarcacion_alerta.nombre if embarcacion_alerta else "una embarcación",
+            "distancia_mn": f"{distancia:.2f}",
+            "zona": v.zona_desc,
+        }
+        llamada_id = _accion(
+            s, v, "llamar_embarcacion_cercana", envios.llamar_viaje, v.id, telefono, "asistencia",
+            variables, "apoyo_embarcacion",
+        )
+        llamadas.append({
+            "viaje_id": candidato.id,
+            "telefono": telefono,
+            "distancia_mn": round(distancia, 2),
+            "llamada_id": llamada_id,
+            "estado": envios.estado_llamada(llamada_id),
+        })
+    registrar("llamada a embarcaciones cercanas evaluada")
 
 
 def _emergencia_en_curso(s: Session, v: Viaje) -> bool:

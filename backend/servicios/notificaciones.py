@@ -29,8 +29,10 @@ def _agent_id(modo: str) -> str:
         agent_id = config.ELEVENLABS_AGENT_ID
     elif modo == "familia":
         agent_id = os.getenv("ELEVENLABS_FAMILY_AGENT_ID", "")
+    elif modo == "asistencia":
+        agent_id = config.ELEVENLABS_ASSISTANCE_AGENT_ID
     else:
-        raise ValueError("modo debe ser 'pescador' o 'familia'")
+        raise ValueError("modo debe ser 'pescador', 'familia' o 'asistencia'")
 
     if not agent_id:
         raise RuntimeError(f"Falta configurar el agente de ElevenLabs para modo={modo}")

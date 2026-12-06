@@ -4,7 +4,7 @@ import pytest
 from backend import config
 from backend.servicios import agentes, envios, preflight
 
-PESCADOR, FAMILIA, TOOL = "agent_p", "agent_f", "tool_compartida"
+PESCADOR, FAMILIA, ASISTENCIA, TOOL = "agent_p", "agent_f", "agent_a", "tool_compartida"
 
 
 def _agente(prompt, primero, extra_tools=()):
@@ -16,11 +16,15 @@ def _agente(prompt, primero, extra_tools=()):
 def api(monkeypatch):
     monkeypatch.setattr(config, "ELEVENLABS_API_KEY", "sk_x")
     monkeypatch.setattr(config, "ELEVENLABS_AGENT_ID", PESCADOR)
+    monkeypatch.setattr(config, "ELEVENLABS_ASSISTANCE_AGENT_ID", ASISTENCIA)
     monkeypatch.setenv("ELEVENLABS_FAMILY_AGENT_ID", FAMILIA)
     datos = {
         f"/v1/convai/agents/{PESCADOR}": _agente("Hola {{nombre}} de {{ caleta }} por {{motivo}} {{system__time}}",
                                                  "Soy {{producto}}"),
         f"/v1/convai/agents/{FAMILIA}": _agente("Hola {{contacto}} ({{relacion}}), {{sar_url}} {{hora}}", "{{caleta}}"),
+        f"/v1/convai/agents/{ASISTENCIA}": _agente(
+            "Ayuda a {{embarcacion_alerta}} a {{distancia_mn}} millas en {{zona}}", "{{pescador_alerta}}"
+        ),
         f"/v1/convai/tools/{TOOL}": {"tool_config": {"name": "resultado_llamada", "api_schema": {"request_body_schema": {
             "properties": {"viaje_id": {"dynamic_variable": "viaje_id"}, "modo": {"dynamic_variable": "modo"},
                            "motivo": {"dynamic_variable": "motivo"}, "estado": {"dynamic_variable": ""}}}}}},

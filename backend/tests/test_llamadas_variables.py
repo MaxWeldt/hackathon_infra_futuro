@@ -266,7 +266,8 @@ def test_emergencia_llama_con_motivo_emergencia_y_caleta_corta(ll):
 # ------------------------------------------------------------------ superconjunto, motivo de la familia, configuración
 def test_el_superconjunto_es_el_pedido():
     assert set(envios.SUPERCONJUNTO) == {"producto", "caleta", "nombre", "embarcacion", "viaje_id", "modo", "motivo",
-                                         "hora", "contacto", "relacion", "sar_url"}
+                                         "hora", "contacto", "relacion", "sar_url", "pescador_alerta",
+                                         "embarcacion_alerta", "distancia_mn", "zona"}
 
 
 def test_familia_y_sindicato_llevan_motivo_emergencia_en_una_emergencia(ll):

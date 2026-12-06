@@ -140,8 +140,14 @@ def es_pescador(tel: str) -> bool:
 
 
 def permiso_piloto(to: str, modo: str) -> tuple[bool, str]:
-    """MODO_PILOTO: solo PILOTO_CONTACTOS (y en la lista blanca) o el propio pescador (agente "pescador",
-    si PILOTO_LLAMAR_PESCADOR). Cualquier otro número: NUNCA."""
+    """MODO_PILOTO: solo PILOTO_CONTACTOS (y en la lista blanca), el propio pescador o, con opt-in,
+    pescadores cercanos también incluidos en la lista blanca."""
+    if modo == "asistencia":
+        if not config.PILOTO_LLAMAR_EMBARCACIONES_CERCANAS:
+            return False, "PILOTO_LLAMAR_EMBARCACIONES_CERCANAS=false"
+        if to in config.NUMEROS_PERMITIDOS or to in config.TELEFONOS_PERMITIDOS:
+            return True, ""
+        return False, "la embarcación cercana no está en TELEFONOS_PERMITIDOS"
     if to in config.PILOTO_CONTACTOS:
         if to in config.NUMEROS_PERMITIDOS or to in config.TELEFONOS_PERMITIDOS:
             return True, ""
@@ -159,7 +165,7 @@ def permiso_piloto(to: str, modo: str) -> tuple[bool, str]:
 # rompen nada. Por eso TODA llamada, a cualquier agente, lleva el SUPERCONJUNTO con valores por defecto.
 # servicios/agentes.py compara con lo que exige HOY cada agente (al iniciar y en el preflight).
 SUPERCONJUNTO = ("producto", "caleta", "nombre", "embarcacion", "viaje_id", "modo", "motivo", "hora", "contacto",
-                 "relacion", "sar_url")
+                 "relacion", "sar_url", "pescador_alerta", "embarcacion_alerta", "distancia_mn", "zona")
 MOTIVOS = ("silencio", "emergencia")  # silencio = check-in perdido o ETA vencida
 _PREFIJO_CALETA = re.compile(r"^\s*caleta\s+", re.I)
 
@@ -179,6 +185,8 @@ def completar_variables(modo: str, variables: dict | None) -> dict:
         "embarcacion": "su embarcación", "caleta": config.CALETA_PRINCIPAL, "hora": "hace un rato", "motivo": "silencio",
         "contacto": "familiar", "relacion": "contacto de emergencia",
         "sar_url": f"{config.PUBLIC_BASE_URL.rstrip('/')}/sar/{viaje_id}",
+        "pescador_alerta": "el pescador en alerta", "embarcacion_alerta": "la embarcación en alerta",
+        "distancia_mn": "desconocida", "zona": "sin dato",
     }
     for k in SUPERCONJUNTO:
         if k != "modo":
