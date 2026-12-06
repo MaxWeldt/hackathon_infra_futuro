@@ -63,6 +63,11 @@ def _config_segura(tmp_path, monkeypatch):
     from backend.servicios import envios
 
     monkeypatch.setattr(envios, "programar", lambda segundos, fn: None)
+    # TestClient se identifica como "testclient": en los tests representa al dashboard abierto en el propio PC.
+    # Los tests de seguridad (test_solo_local.py) usan IPs y cabeceras reales.
+    from backend import seguridad
+
+    monkeypatch.setattr(seguridad, "LOCALES", seguridad.LOCALES | {"testclient"})
 
 
 @pytest.fixture(autouse=True)

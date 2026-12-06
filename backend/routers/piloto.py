@@ -14,20 +14,14 @@ from fastapi import APIRouter, HTTPException, Request
 from sqlmodel import Session, select
 
 from backend import config, db, reloj
+from backend.seguridad import es_local
 from backend.models import Caleta, Embarcacion, Evento, Pescador, Viaje
 
 router = APIRouter(prefix="/api/piloto")
 
-LOCALES = {"127.0.0.1", "::1", "localhost"}
-CABECERAS_PROXY = ("x-forwarded-for", "x-forwarded-host", "x-real-ip", "forwarded", "ngrok-trace-id")
 _TOKEN_BOT = re.compile(r"bot\d{5,}:[A-Za-z0-9_-]{20,}")
 SECRETOS = ("TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "TWILIO_AUTH_TOKEN", "TWILIO_ACCOUNT_SID",
             "ELEVENLABS_API_KEY", "VELUM_API_KEY", "GROQ_API_KEY", "FIRECRAWL_API_KEY")
-
-
-def es_local(request: Request) -> bool:
-    host = request.client.host if request.client else ""
-    return host in LOCALES and not any(h in request.headers for h in CABECERAS_PROXY)
 
 
 def sin_secretos(datos):

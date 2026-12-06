@@ -7,6 +7,7 @@ from sqlmodel import Session, or_, select
 
 from backend import config, reloj
 from backend.db import get_session
+from backend.seguridad import solo_local
 from backend.models import ESTADOS_ACTIVOS, Embarcacion, Estado, Evento, Pescador, Viaje
 from backend.servicios import sar, viajes
 
@@ -73,7 +74,7 @@ def detalle_viaje(viaje_id: int, s: Session = Depends(get_session)):
     return d
 
 
-@router.post("/viajes/{viaje_id}/resolver")
+@router.post("/viajes/{viaje_id}/resolver", dependencies=[Depends(solo_local)])
 def resolver(viaje_id: int, motivo: str = "sin detalle", s: Session = Depends(get_session)):
     """Resolución manual desde el dashboard (la caleta confirmó por radio, en persona, etc.).
     Avisa a familia/sindicato ya alertados por su canal de mensajes; al pescador no se le escribe."""
