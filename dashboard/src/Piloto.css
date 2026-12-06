@@ -1,0 +1,41 @@
+/* Overlay del piloto real (Piloto.tsx). Tiempos: transform 1,2 s = ZOOM_MS, opacidad 0,4 s = FADE_MS. */
+.piloto {
+  --pie: clamp(96px, 15vh, 170px); /* alto del caption bajo la foto */
+  position: fixed; inset: 0; z-index: 3000; overflow: hidden;
+  background: #000; color: #fff; cursor: pointer; outline: none;
+  animation: piloto-entra .25s ease-out;
+}
+@keyframes piloto-entra { from { opacity: 0; } }
+
+.piloto-escena { position: absolute; top: 3vh; left: 0; right: 0; bottom: var(--pie); }
+.piloto-foto {
+  position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
+  transform-origin: 0 0; will-change: transform;
+  transition: transform 1.2s cubic-bezier(.65, 0, .35, 1), opacity .4s ease-in-out;
+}
+/* Captura del chat: centrada en la pantalla, ~85 % del alto, bordes de celular */
+.piloto-chat {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  height: min(85vh, calc(92vw * 712 / 685)); width: auto; aspect-ratio: 685 / 712; object-fit: cover;
+  border-radius: clamp(20px, 4.5vh, 48px);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, .14), 0 24px 80px rgba(0, 0, 0, .7);
+  opacity: 0; pointer-events: none; transition: opacity .4s ease-in-out;
+}
+.fase-chat .piloto-chat { opacity: 1; }
+.fase-chat .piloto-foto { opacity: 0; }
+
+.piloto-pie {
+  position: absolute; left: 0; right: 0; bottom: 0; height: var(--pie);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .35em;
+  padding: 0 4vw; text-align: center; transition: opacity .4s ease-in-out;
+}
+.fase-zoom .piloto-pie, .fase-chat .piloto-pie, .fase-volviendo .piloto-pie { opacity: 0; }
+.piloto-titulo { margin: 0; font: 600 clamp(22px, 3.2vh, 40px)/1.15 var(--titulo); letter-spacing: .01em; }
+.piloto-sub { margin: 0; font-size: clamp(16px, 2.1vh, 26px); line-height: 1.3; color: rgba(255, 255, 255, .72); }
+
+.piloto-falta {
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); max-width: 80vw; margin: 0;
+  padding: 16px 20px; border-radius: 12px; background: rgba(229, 72, 77, .18); color: #ffb3b5; font-size: 18px; text-align: center;
+}
+.piloto .piloto-cerrar { position: absolute; top: 2vh; right: 2vw; width: 48px; height: 48px; color: rgba(255, 255, 255, .5); }
+.piloto .piloto-cerrar:hover { background: rgba(255, 255, 255, .1); color: #fff; }

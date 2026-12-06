@@ -42,6 +42,11 @@ function evento(e: Evento): { texto: string; alerta: boolean } {
     case 'alerta_contactos': return { texto: 'Alerta a familia y sindicato', alerta: true }
     case 'emergencia': return { texto: `Emergencia declarada${d.detalle ? `: ${d.detalle}` : ''}`, alerta: true }
     case 'deriva': return { texto: 'Zona de búsqueda calculada', alerta: false }
+    case 'aviso_botes_cercanos': {
+      const cs = (d.cercanos as unknown as { embarcacion?: string; distancia_mn?: number; avisado?: boolean }[] | undefined) ?? []
+      const lista = cs.map((c) => `${c.embarcacion || 'bote'} (${String(c.distancia_mn ?? '?').replace('.', ',')} mn${c.avisado ? ', avisado' : ''})`).join(', ')
+      return { texto: cs.length ? `Aviso a botes cercanos (radio ${d.radio_mn} mn): ${lista}` : `Sin botes cercanos en ${d.radio_mn ?? '?'} mn`, alerta: false }
+    }
     case 'alerta_resuelta': return { texto: `Alerta resuelta${d.motivo ? `: ${d.motivo}` : ''}`, alerta: false }
     case 'paquete_sar': return { texto: 'Paquete SAR generado', alerta: false }
     case 'demo_silencio': return { texto: 'Silencio simulado (demo)', alerta: false }

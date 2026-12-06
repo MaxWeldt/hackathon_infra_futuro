@@ -148,3 +148,42 @@ def test_elevenlabs_detecta_cada_problema(pf, monkeypatch, numeros, agentes, esp
     _eleven(monkeypatch, numeros=numeros, agentes=agentes)
     c = preflight.check_elevenlabs()
     assert c["estado"] == "⚠️" and esperado.lower() in c["detalle"].lower(), c["detalle"]
+
+
+# ------------------------------------------------------------------ aviso a botes cercanos (no bloquea)
+def test_aviso_botes_visible_en_preflight(pf, monkeypatch):
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", False)  # no depender del .env local
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS_PEDIDO", False)
+    c, = [c for c in preflight.preflight()["checks"] if c["check"] == "Aviso a botes cercanos"]
+    assert "AVISO_BOTES_CERCANOS=false" in c["detalle"] and not c["bloqueante"]
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    monkeypatch.setattr(config, "RADIO_AVISO_BOTES_MN", 7.5)
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", ["+56900000002"])
+    c = preflight.check_aviso_botes()
+    assert c["estado"] == "✅" and "ACTIVO" in c["detalle"] and "7.5 mn" in c["detalle"] and "sin llamadas" in c["detalle"]
+
+
+def test_aviso_botes_siempre_desactivado_en_piloto(pf, monkeypatch):
+    monkeypatch.setattr(config, "MODO_PILOTO", True)
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS_PEDIDO", True)
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    c = preflight.check_aviso_botes()
+    assert "DESACTIVADO" in c["detalle"] and "MODO_PILOTO" in c["detalle"] and "se ignora" in c["detalle"]
+
+
+def test_config_apaga_aviso_botes_en_piloto(monkeypatch):
+    import importlib
+    antes = dict(vars(config))
+    monkeypatch.setenv("MODO_PILOTO", "true")
+    monkeypatch.setenv("AVISO_BOTES_CERCANOS", "true")
+    monkeypatch.setenv("RADIO_AVISO_BOTES_MN", "4")
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    try:
+        importlib.reload(config)
+        assert config.AVISO_BOTES_CERCANOS_PEDIDO is True and config.AVISO_BOTES_CERCANOS is False
+        assert config.RADIO_AVISO_BOTES_MN == 4.0
+        monkeypatch.setenv("MODO_PILOTO", "false")
+        importlib.reload(config)
+        assert config.AVISO_BOTES_CERCANOS is True
+    finally:
+        vars(config).update(antes)

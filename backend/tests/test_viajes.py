@@ -241,6 +241,163 @@ def test_llamando_10_min_sin_resultado_pasa_a_alerta(viaje_id, reloj_falso, llam
     assert get(viaje_id).deriva_json
 
 
+# ------------------------------------------------------------------ ALERTA_CALETA: aviso a botes cercanos (solo mensaje)
+ALERTA = (-30.2572, -71.7240)
+
+
+@pytest.fixture()
+def botes(viaje_id, reloj_falso, llamadas, monkeypatch):
+    """Viaje en alerta en ALERTA y, alrededor: Pedro (~0,4 mn, permitido), Luis (~3 mn, NO permitido),
+    Carlos (~20 mn, permitido, fuera del radio) y José (~1 mn, permitido, pero viaje FANTASMA).
+    Mensajes por WhatsApp simulado (se registran); radio 10 mn."""
+    permitidos = ["+56900000001", "+56900000002", "+56900000004", "+56942165088"]
+    monkeypatch.setattr(config, "TELEFONOS_PERMITIDOS", permitidos)
+    monkeypatch.setattr(config, "NUMEROS_PERMITIDOS", set(permitidos))
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    monkeypatch.setattr(config, "RADIO_AVISO_BOTES_MN", 10.0)
+    monkeypatch.setattr(config, "WHATSAPP_REAL", False)  # simulado: el canal acepta cualquier número
+    enviados = []
+    original = envios.mensaje
+
+    def mensaje(to, texto, audio_url=None, s=None):
+        enviados.append((to, texto))
+        return original(to, texto, audio_url, s)
+
+    monkeypatch.setattr(envios, "mensaje", mensaje)
+    viajes.registrar_checkin(viaje_id, lat=ALERTA[0], lon=ALERTA[1], texto="ubicación")
+    ids = {}
+    for nombre, idx, lon, fantasma in (("pedro", 2, -71.7320, False), ("luis", 3, -71.7820, False),
+                                      ("carlos", 4, -72.1100, False), ("jose", 5, -71.7430, True)):
+        v = viajes.crear_viaje(idx, idx, 2, nombre, ALERTA[0], lon, eta_ts=T0 + timedelta(hours=5))
+        viajes.registrar_checkin(v.id, lat=ALERTA[0], lon=lon, texto="ubicación")
+        if fantasma:
+            with Session(db.engine) as s:
+                f = s.get(Viaje, v.id)
+                f.fantasma = True
+                s.add(f)
+                s.commit()
+        ids[nombre] = v.id
+    enviados.clear()
+    llamadas["llamar"].clear()
+    return {"ids": ids, "enviados": enviados}
+
+
+def a_estado(viaje_id: int, destino: Estado = Estado.ALERTA_CALETA) -> None:
+    with Session(db.engine) as s:
+        viajes.transicionar(s.get(Viaje, viaje_id), destino, "prueba", s)
+
+
+def avisos(enviados: list) -> list:
+    return [(to, texto) for to, texto in enviados if texto.startswith("Aviso Pirigüín")]
+
+
+def test_aviso_botes_solo_mensaje_a_cercanos_permitidos_y_no_fantasma(viaje_id, botes, llamadas):
+    a_estado(viaje_id)
+    assert [to for to, _ in avisos(botes["enviados"])] == ["+56900000002"]  # solo Pedro
+    assert "Don Lucho" in avisos(botes["enviados"])[0][1]  # nombra la embarcación en alerta
+    assert not [c for c in llamadas["llamar"] if c[0] in ("+56900000002", "+56900000003", "+56942165088")]  # sin llamadas
+    ev, = eventos(viaje_id, "aviso_botes_cercanos")
+    d = ev.detalle_json
+    por_viaje = {c["viaje_id"]: c for c in d["cercanos"]}
+    ids = botes["ids"]
+    assert set(por_viaje) == {ids["pedro"], ids["luis"], ids["jose"]}  # Carlos está fuera del radio
+    assert por_viaje[ids["pedro"]]["avisado"] is True and por_viaje[ids["pedro"]]["canal"] == "whatsapp"
+    assert por_viaje[ids["luis"]]["avisado"] is False and "TELEFONOS_PERMITIDOS" in por_viaje[ids["luis"]]["motivo"]
+    assert por_viaje[ids["jose"]]["avisado"] is False and por_viaje[ids["jose"]]["fantasma"] is True
+    assert [a["telefono"] for a in d["avisados"]] == ["+56900000002"]
+    assert d["radio_mn"] == 10.0 and d["origen"]["posicion"] == "ultima_posicion"
+    assert d["motivo_alerta"] == "silencio" and "sin contacto" in avisos(botes["enviados"])[0][1]
+
+
+def test_aviso_botes_respeta_el_canal_whatsapp_real_solo_al_destino_demo(viaje_id, botes, monkeypatch):
+    monkeypatch.setattr(config, "WHATSAPP_REAL", True)  # destino demo = +56900000001 (el que está en alerta)
+    a_estado(viaje_id)
+    ev, = eventos(viaje_id, "aviso_botes_cercanos")
+    pedro, = [c for c in ev.detalle_json["cercanos"] if c["viaje_id"] == botes["ids"]["pedro"]]
+    assert pedro["avisado"] is False and pedro["estado"] == "omitido"
+    assert ev.detalle_json["avisados"] == []
+    assert eventos(viaje_id, "whatsapp_omitido")
+
+
+def test_aviso_botes_radio_configurable(viaje_id, botes, monkeypatch):
+    monkeypatch.setattr(config, "RADIO_AVISO_BOTES_MN", 30.0)
+    a_estado(viaje_id)
+    assert sorted(to for to, _ in avisos(botes["enviados"])) == ["+56900000002", "+56900000004"]
+
+
+def test_aviso_botes_desactivado_por_defecto(viaje_id, botes, monkeypatch):
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", False)
+    a_estado(viaje_id)
+    assert not avisos(botes["enviados"])
+    assert not eventos(viaje_id, "aviso_botes_cercanos")
+
+
+def test_aviso_botes_nunca_en_modo_piloto(viaje_id, botes, monkeypatch):
+    monkeypatch.setattr(config, "MODO_PILOTO", True)  # aunque AVISO_BOTES_CERCANOS diga true
+    with Session(db.engine) as s:
+        assert viajes.avisar_botes_cercanos(s, s.get(Viaje, viaje_id)) is None
+        s.commit()
+    assert not avisos(botes["enviados"])
+    assert not eventos(viaje_id, "aviso_botes_cercanos")
+
+
+def test_aviso_botes_sin_nadie_cerca_igual_registra_evento(viaje_id, reloj_falso, llamadas, monkeypatch):
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    a_estado(viaje_id)
+    ev, = eventos(viaje_id, "aviso_botes_cercanos")
+    assert ev.detalle_json["cercanos"] == [] and ev.detalle_json["avisados"] == []
+    assert "no hay botes" in ev.detalle_json["motivo"]
+
+
+def test_aviso_botes_que_falla_no_rompe_la_alerta(viaje_id, botes, monkeypatch):
+    monkeypatch.setattr(viajes, "_distancia_millas_nauticas", lambda *a: 1 / 0)
+    a_estado(viaje_id)
+    assert estado(viaje_id) == Estado.ALERTA_CALETA
+    assert eventos(viaje_id, "alerta_contactos")
+    assert [e for e in eventos(viaje_id, "error_accion") if e.detalle_json["accion"] == "aviso_botes_cercanos"]
+
+
+def test_aviso_botes_sale_en_alerta_caleta_y_no_se_repite_en_sar(viaje_id, botes):
+    a_estado(viaje_id)
+    a_estado(viaje_id, Estado.ALERTA_SAR)
+    assert len(eventos(viaje_id, "aviso_botes_cercanos")) == 1
+    assert [to for to, _ in avisos(botes["enviados"])] == ["+56900000002"]
+
+
+def test_aviso_botes_por_silencio_desde_el_scheduler(viaje_id, botes, reloj_falso):
+    llevar_a(viaje_id, reloj_falso, Estado.ALERTA_CALETA)
+    assert estado(viaje_id) == Estado.ALERTA_CALETA
+    assert [to for to, _ in avisos(botes["enviados"])] == ["+56900000002"]
+
+
+def test_aviso_botes_en_emergencia_por_mensaje(viaje_id, botes):
+    viajes.marcar_emergencia(viaje_id, "hombre al agua", lat=ALERTA[0], lon=ALERTA[1])
+    assert estado(viaje_id) == Estado.ALERTA_CALETA
+    (to, texto), = avisos(botes["enviados"])
+    assert to == "+56900000002" and "declaró una emergencia" in texto
+    ev, = eventos(viaje_id, "aviso_botes_cercanos")
+    assert ev.detalle_json["motivo_alerta"] == "emergencia"
+
+
+def test_aviso_botes_una_sola_vez_por_episodio(viaje_id, botes):
+    a_estado(viaje_id)
+    viajes.marcar_emergencia(viaje_id, "se nos apagó el motor")  # ya en alerta: no se repite
+    a_estado(viaje_id, Estado.ALERTA_SAR)
+    assert len(avisos(botes["enviados"])) == 1 and len(eventos(viaje_id, "aviso_botes_cercanos")) == 1
+    viajes.resolver_alerta(viaje_id, "apareció")  # nuevo episodio → puede volver a avisar
+    a_estado(viaje_id)
+    assert len(avisos(botes["enviados"])) == 2 and len(eventos(viaje_id, "aviso_botes_cercanos")) == 2
+
+
+def test_aviso_botes_emergencia_estando_ya_en_alerta_sin_aviso_previo(viaje_id, botes, monkeypatch):
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", False)
+    a_estado(viaje_id)  # entra en alerta con el aviso apagado
+    monkeypatch.setattr(config, "AVISO_BOTES_CERCANOS", True)
+    viajes.marcar_emergencia(viaje_id, "hombre al agua")
+    viajes.marcar_emergencia(viaje_id, "sigue")
+    assert len(avisos(botes["enviados"])) == 1 and "declaró una emergencia" in avisos(botes["enviados"])[0][1]
+
+
 # ------------------------------------------------------------------ fila 6: ALERTA_CALETA → ALERTA_SAR
 def test_alerta_caleta_30_min_pasa_a_sar(viaje_id, reloj_falso, llamadas):
     llevar_a(viaje_id, reloj_falso, Estado.ALERTA_CALETA)
