@@ -25,7 +25,10 @@ const ESTILO: Record<Estado, { color: string; clase?: string; label: string }> =
 }
 const SEMAFORO = { verde: C.verde, amarillo: C.amarillo, rojo: C.rojo }
 const enAlerta = (v: Viaje) => v.estado === 'ALERTA_CALETA' || v.estado === 'ALERTA_SAR'
-// estados en que el viaje está "en problemas": muestran "Marcar a salvo"
+// Controles que cambian datos (demo, "Resolver alerta"): solo con la página abierta en el propio PC. Por el link
+// público (ngrok) se ocultan; el backend igual los rechaza con 403 (backend/seguridad.py).
+const LOCAL = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
+// estados en que el viaje está "en problemas": muestran "Resolver alerta" (solo en el PC local)
 const PENDIENTE: Estado[] = ['ATRASADO', 'LLAMANDO', 'ALERTA_CALETA', 'ALERTA_SAR']
 
 /** Más nuevos primero; con una alerta recién resuelta, ese evento va arriba de todo */
@@ -170,7 +173,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
   }, [refrescar])
 
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && setDemo((x) => !x)
+    const k = (e: KeyboardEvent) => LOCAL && e.key.toLowerCase() === 'd' && !e.ctrlKey && !e.metaKey && setDemo((x) => !x)
     window.addEventListener('keydown', k)
     return () => window.removeEventListener('keydown', k)
   }, [])
@@ -425,14 +428,14 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
                         <h2>{nombre(sel)}</h2>
                         <span className="estado" style={{ color: ESTILO[sel.estado].color }}><i style={{ background: ESTILO[sel.estado].color }} />{ESTILO[sel.estado].label}</span>
                       </div>
-                      {(enAlerta(sel) || PENDIENTE.includes(sel.estado)) && (
+                      {(enAlerta(sel) || (LOCAL && PENDIENTE.includes(sel.estado))) && (
                         <div className="acciones">
                           {enAlerta(sel) && (
                             <a className="btn btn-alerta" href={`/sar/${sel.id}${location.search}`} target="_blank" rel="noreferrer">
                               <Icono nombre="documento" />Paquete SAR<Icono nombre="externo" size={14} className="btn-extra" />
                             </a>
                           )}
-                          {PENDIENTE.includes(sel.estado) && (
+                          {LOCAL && PENDIENTE.includes(sel.estado) && (
                             <button className="btn btn-primario" onClick={() => resolver(sel)}><Icono nombre="escudo" />Resolver alerta</button>
                           )}
                         </div>
@@ -490,7 +493,7 @@ export default function App({ inicio = INICIO, volar = false }: { inicio?: Inici
           )}
         </div>
 
-        {demo && !piloto && (
+        {LOCAL && demo && !piloto && (
           <div className="demo" role="toolbar" aria-label="Controles de demo">
             <span className="demo-titulo">Demo <kbd>D</kbd></span>
             <button className="btn btn-sec" onClick={() => accion(api.postReset)}><Icono nombre="reiniciar" />Reiniciar</button>
