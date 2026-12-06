@@ -33,7 +33,8 @@ header { display: flex; align-items: center; gap: 24px; padding: 10px 20px; back
 .chip b { font-size: 20px; }
 .aviso { background: #7c2d12; padding: 4px 10px; border-radius: 6px; font-size: 14px; }
 
-main { position: relative; flex: 1; display: flex; min-height: 0; }
+main { flex: 1; display: flex; min-height: 0; }
+.mapa-wrap { position: relative; flex: 1; display: flex; } /* tarjetas y leyenda se ubican respecto al mapa, no al panel */
 .mapa { flex: 1; background: var(--fondo); }
 .tiles-oscuras { filter: invert(1) hue-rotate(180deg) grayscale(.65) brightness(.75) contrast(.85); }
 /* Etiquetas sin fondo, con halo oscuro para leerse sobre cualquier parte del mapa */

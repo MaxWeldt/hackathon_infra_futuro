@@ -118,70 +118,73 @@ export default function App() {
       </header>
 
       <main>
-        <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
-          {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
-          <TileLayer
-            url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-            attribution="&copy; OpenStreetMap"
-            className="tiles-oscuras"
-          />
-          {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
-          {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
-          {alertas.map((v) => (
-            <CircleMarker
-              key={`u${v.id}`}
-              center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
-              radius={4}
-              pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 1, weight: 1 }}
-            >
-              {v.id === selId && (
-                <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta etiqueta-chica">
-                  {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
-                </Tooltip>
-              )}
-            </CircleMarker>
-          ))}
-          {viajes.map((v) => {
-            const e = ESTILO[v.estado]
-            return (
-              <CircleMarker
-                key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
-                center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
-                radius={v.id === selId ? 16 : 12}
-                pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
-                eventHandlers={{ click: () => setSelId(v.id) }}
-              >
-                <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
-                  {nombre(v)}
-                </Tooltip>
-              </CircleMarker>
-            )
-          })}
-        </MapContainer>
-
-        {alertas.length > 0 && (
-          <div className="alertas">
+        <div className="mapa-wrap">
+          <MapContainer center={[-36.65, -73.25]} zoom={10} className="mapa">
+            {/* ponytail: OSM sin key, oscurecido con CSS (.tiles-oscuras); Carto ahora pide API key */}
+            <TileLayer
+              url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+              attribution="&copy; OpenStreetMap"
+              className="tiles-oscuras"
+            />
+            {alertas.map((v) => v.deriva && <ZonaBusqueda key={`z${v.id}`} deriva_json={v.deriva} tick={tick} etiqueta={v.id === selId} />)}
+            {/* última posición conocida (alertas): punto blanco fijo con la hora, el bote parpadea encima */}
             {alertas.map((v) => (
-              <button key={v.id} className={`alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
-                <b>⚠ {nombre(v)}</b>
-                <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
-                <small>{ESTILO[v.estado].label}</small>
-              </button>
+              <CircleMarker
+                key={`u${v.id}`}
+                center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
+                radius={4}
+                pathOptions={{ color: '#fff', fillColor: '#fff', fillOpacity: 1, weight: 1 }}
+              >
+                {v.id === selId && (
+                  <Tooltip permanent direction="bottom" offset={[0, 14]} className="etiqueta etiqueta-chica">
+                    {v.ultima_lat != null ? 'Última posición' : 'Zona declarada'} · {api.hora(v.ultima_pos_ts ?? v.ultimo_contacto_ts)}
+                  </Tooltip>
+                )}
+              </CircleMarker>
             ))}
-          </div>
-        )}
+            {viajes.map((v) => {
+              const e = ESTILO[v.estado]
+              return (
+                <CircleMarker
+                  key={`${v.id}-${v.estado}-${v.id === selId}`} // remonta al cambiar estado: className no se actualiza solo
+                  center={[v.ultima_lat ?? v.zona_lat, v.ultima_lon ?? v.zona_lon]}
+                  radius={v.id === selId ? 16 : 12}
+                  pathOptions={{ color: v.id === selId ? '#fff' : e.color, fillColor: e.color, fillOpacity: 0.9, weight: 3, className: e.clase }}
+                  eventHandlers={{ click: () => setSelId(v.id) }}
+                >
+                  <Tooltip direction="top" offset={[0, -12]} permanent className="etiqueta">
+                    {nombre(v)}
+                  </Tooltip>
+                </CircleMarker>
+              )
+            })}
+          </MapContainer>
 
-        {derivaLeyenda && (
-          <div className="leyenda">
-            <b>Zona de búsqueda probable</b>
-            <div className="leyenda-horas">
-              {derivaLeyenda.resultados.map((r, i) => (
-                <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
+          {alertas.length > 0 && (
+            <div className="alertas">
+              {alertas.map((v) => (
+                <button key={v.id} className={`alerta ${v.id === selId ? 'sel' : ''}`} onClick={() => setSelId(v.id)}>
+                  <b>⚠ {nombre(v)}</b>
+                  <span>Sin contacto desde {api.hora(v.ultimo_contacto_ts ?? v.ultima_pos_ts)} · {v.tripulantes} a bordo</span>
+                  <small>{ESTILO[v.estado].label}</small>
+                </button>
               ))}
             </div>
-            <div className="leyenda-prob"><i className="p50" /> 50 % <i className="p90" /> 90 %</div>
-          </div>
-        )}
+          )}
+
+          {derivaLeyenda && (
+            <div className="leyenda">
+              <b>Zona de búsqueda probable</b>
+              <div className="leyenda-horas">
+                {derivaLeyenda.resultados.map((r, i) => (
+                  <span key={r.horas} className={i === indicePaso(tick, derivaLeyenda.resultados.length) ? 'activa' : ''}>{r.horas} h</span>
+                ))}
+              </div>
+              <div className="leyenda-prob"><i className="p50" /> 50 % <i className="p90" /> 90 %</div>
+            </div>
+          )}
+
+        </div>
 
         {selId != null && (
           <aside>
